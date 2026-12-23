@@ -527,17 +527,23 @@ async def aksi_ingatkan(i: discord.Interaction):
     await balas(i, teks)
 
 
-async def pengingat_mingguan(bot, tgl: str) -> None:
-    """Tiap orang ditandai sebelum dikirimi, jadi restart di tengah jalan tidak mengirim dobel."""
+async def pengingat_mingguan(bot, tgl: str, coba: bool = False) -> tuple[list[int], list[int]]:
+    """
+    Tiap orang ditandai sebelum dikirimi, jadi restart di tengah jalan tidak mengirim dobel.
+    coba=True: kirim sekarang tanpa menandai, supaya jadwal aslinya tidak ikut terlewat. Return (terkirim, gagal).
+    """
+    hasil: dict[int, bool] = {}
     for uid in dict.fromkeys(p["user_id"] for p in bot.db.semua_utang() if p["status"] == "belum"):
-        if bot.db.pasang_tanda(f"mingguan:{tgl}:{uid}"):
-            await ingatkan(bot, uid)
+        if coba or bot.db.pasang_tanda(f"mingguan:{tgl}:{uid}"):
+            hasil[uid] = await ingatkan(bot, uid)
     menunggu = bot.db.bayar_menunggu()
     for pid in dict.fromkeys(b["pembeli_id"] for b in menunggu):
-        if bot.db.pasang_tanda(f"konfirmasi:{tgl}:{pid}"):
+        if coba or bot.db.pasang_tanda(f"konfirmasi:{tgl}:{pid}"):
             for b in [b for b in menunggu if b["pembeli_id"] == pid][:10]:
-                await bot.kirim_dm(pid, content=f"🔎 Masih menunggu konfirmasi kamu:\n{teks_bayar(b)}",
-                                   view=wadah(*view_putusan(b["id"])))
+                ok = await bot.kirim_dm(pid, content=f"🔎 Masih menunggu konfirmasi kamu:\n{teks_bayar(b)}",
+                                        view=wadah(*view_putusan(b["id"])))
+                hasil[pid] = hasil.get(pid, True) and ok is not None
+    return [u for u, ok in hasil.items() if ok], [u for u, ok in hasil.items() if not ok]
 
 
 def embed_bulanan(bot, bulan: str) -> discord.Embed | None:
@@ -561,13 +567,16 @@ def embed_bulanan(bot, bulan: str) -> discord.Embed | None:
     return e
 
 
-async def rekap_bulanan(bot, bulan: str) -> None:
-    if bot.db.ada_tanda(f"bulanan:{bulan}"):
-        return
+async def rekap_bulanan(bot, bulan: str, coba: bool = False) -> bool:
+    """coba=True: kirim sekarang tanpa menandai, jadi yang asli tetap terkirim tanggal 1. Return terkirim atau tidak."""
+    if not coba and bot.db.ada_tanda(f"bulanan:{bulan}"):
+        return False
     e = embed_bulanan(bot, bulan)
     if e:
         saluran = bot.saluran(bot.atur.channel_rekap)
         if saluran is None:
             raise RuntimeError(f"Channel #{bot.atur.channel_rekap} tidak ketemu")
-        await saluran.send(embed=e, nonce=f"bulanan-{bulan}", allowed_mentions=DIAM)
-    bot.db.pasang_tanda(f"bulanan:{bulan}")
+        await saluran.send(embed=e, allowed_mentions=DIAM, **({} if coba else {"nonce": f"bulanan-{bulan}"}))
+    if not coba:
+        bot.db.pasang_tanda(f"bulanan:{bulan}")
+    return e is not None

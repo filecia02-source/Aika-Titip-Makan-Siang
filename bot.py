@@ -17,6 +17,7 @@ from discord.ext import tasks
 from dotenv import load_dotenv
 
 import jadwal
+import modetes
 import tagihan
 import titipan
 import web
@@ -53,7 +54,7 @@ class NitipBot(discord.Client):
         self.jadwal = jadwal.Jadwal(self)
         self._web = None
         self._dm_terakhir: dict[int, float] = {}
-        pasang_perintah(self.tree)
+        pasang_perintah(self.tree, atur.mode_tes)
 
     # ---------- waktu ----------
     def sekarang(self) -> datetime:
@@ -125,6 +126,8 @@ class NitipBot(discord.Client):
         log.info("Buka %s di %s, tutup %s, rekap ke %s, tagihan ke %s%s", f"{a.jam_buka:%H:%M}", a.channel_nitip,
                  f"{a.jam_tutup:%H:%M}", a.channel_rekap, a.channel_tagihan or a.channel_rekap,
                  "" if a.ping_here else " (tanpa @here)")
+        if a.mode_tes:
+            log.warning("MODE TES menyala: ada perintah /tes-ulang. Matikan (MODE_TES=false) sebelum dipakai sungguhan.")
         for nama in dict.fromkeys((a.channel_nitip, a.channel_rekap, a.channel_tagihan or a.channel_rekap)):
             c = self.saluran(nama)
             if c is None:
@@ -191,7 +194,7 @@ def baca_tanggal(teks: str) -> str | None:
         return None
 
 
-def pasang_perintah(tree: app_commands.CommandTree):
+def pasang_perintah(tree: app_commands.CommandTree, mode_tes: bool = False):
     def perintah(nama: str, ket: str, khusus_admin: bool = False):
         def bungkus(f):
             if khusus_admin:
@@ -268,6 +271,16 @@ def pasang_perintah(tree: app_commands.CommandTree):
             return await balas(i, f"{tanggal_cantik(tgl)} tidak libur lagi. Titipan dibuka seperti biasa.")
         bot.db.tambah_libur(tgl, titipan.rapi(keterangan, 60) or "Libur")
         await balas(i, f"{tanggal_cantik(tgl)} ditandai libur. Bot tidak membuka titipan otomatis hari itu.")
+
+    if mode_tes:
+        @perintah("tes-ulang", "(admin, mode tes) Ulangi hari ini dari kosong, atau coba pengingat dan rekap", True)
+        @app_commands.describe(aksi="Mau coba apa?")
+        @app_commands.choices(aksi=[app_commands.Choice(name=ket, value=a) for a, ket in modetes.AKSI.items()])
+        async def tes_ulang(i: discord.Interaction, aksi: str):
+            if not titipan.admin(i.user):
+                return await balas(i, "Perintah ini khusus admin.")
+            await i.response.defer(ephemeral=True, thinking=True)
+            await balas(i, await modetes.jalankan(i.client, aksi, i.channel))
 
     @tree.error
     async def gagal(i: discord.Interaction, e: app_commands.AppCommandError):

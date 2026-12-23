@@ -170,6 +170,34 @@ class Database:
     def tutup_hari(self, tgl: str) -> bool:
         return self._ubah("UPDATE hari SET buka=0 WHERE tgl=? AND buka=1", tgl)
 
+    def kosongkan_hari(self, tgl: str) -> dict:
+        """
+        Khusus mode tes: hapus semua data satu hari. Orang, rekening, QRIS, dan hari lain tetap.
+        Baris `bayar` tidak dihapus, hanya dibatalkan: kalau nomornya terpakai lagi, tombol Terima yang lama
+        di DM bisa menerima pembayaran yang baru.
+        Return {titipan: jumlah, pesan: [(channel, pesan)], lain: tagihan hari lain yang kembali belum bayar}.
+        """
+        with self.transaksi() as k:
+            pesan = [tuple(b) for b in k.execute(
+                "SELECT channel_id, message_id FROM hari WHERE tgl=?1 AND message_id IS NOT NULL UNION ALL "
+                "SELECT kartu_channel_id, kartu_message_id FROM pembeli WHERE tgl=?1 AND kartu_message_id IS NOT NULL UNION ALL "
+                "SELECT dm_channel_id, dm_message_id FROM pesanan WHERE tgl=?1 AND dm_message_id IS NOT NULL", (tgl,))]
+            gantung = [b[0] for b in k.execute(
+                "SELECT DISTINCT b.id FROM bayar b JOIN bayar_pesanan bp ON bp.bayar_id=b.id "
+                "JOIN pesanan p ON p.id=bp.pesanan_id WHERE p.tgl=? AND b.status='menunggu'", (tgl,))]
+            lain = []
+            for bid in gantung:
+                lain += [dict(b) for b in k.execute(
+                    "SELECT p.tgl, p.pembeli_id FROM pesanan p JOIN bayar_pesanan bp ON bp.pesanan_id=p.id "
+                    "WHERE bp.bayar_id=? AND p.tgl!=?", (bid, tgl))]
+                self._putus(k, bid, "batal")
+            k.execute("DELETE FROM bayar_pesanan WHERE pesanan_id IN (SELECT id FROM pesanan WHERE tgl=?)", (tgl,))
+            jumlah = k.execute("DELETE FROM pesanan WHERE tgl=?", (tgl,)).rowcount
+            for tabel in ("klaim", "pembeli", "hari"):
+                k.execute(f"DELETE FROM {tabel} WHERE tgl=?", (tgl,))
+            k.execute("DELETE FROM tanda WHERE kunci LIKE ?", (f"%:{tgl}:%",))
+        return {"titipan": jumlah, "pesan": pesan, "lain": lain}
+
     def simpan_pesan_harian(self, tgl: str, channel_id: int, message_id: int):
         self.kon.execute("UPDATE hari SET channel_id=?, message_id=? WHERE tgl=?", (channel_id, message_id, tgl))
 

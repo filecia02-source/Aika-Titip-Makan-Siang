@@ -110,6 +110,7 @@ class Pengaturan:
     jam_makan: time = time(12, 0)
     jam_pengingat: time = time(16, 0)
     libur_weekend: bool = True
+    mode_tes: bool = False  # true = ada perintah /tes-ulang
     web_host: str = "0.0.0.0"
     web_port: int = 8080
     web_url: str = ""
@@ -134,6 +135,7 @@ class Pengaturan:
             jam_makan=_jam("JAM_MAKAN", "12:00"),
             jam_pengingat=_jam("JAM_PENGINGAT", "16:00"),
             libur_weekend=_ya("LIBUR_WEEKEND", "true"),
+            mode_tes=_ya("MODE_TES", "false"),
             web_host=_teks("WEB_HOST", "0.0.0.0"),
             web_port=_angka("WEB_PORT", "8080"),
             web_url=_teks("WEB_URL").rstrip("/"),

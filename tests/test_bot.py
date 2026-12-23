@@ -711,11 +711,116 @@ class TesPerintah(Kasus):
         self.assertIn("24 Des", (await self.jalankan(1, "libur")).teks)
         self.assertIn("tidak libur lagi", (await self.jalankan(1, "libur", tanggal="2026-12-24")).teks)
 
+    async def test_tes_ulang_tidak_ada_di_luar_mode_tes(self):
+        self.assertIsNone(self.d.bot.tree.get_command("tes-ulang"))
+
     async def test_tombol_versi_lama(self):
         for cid in ("n2:nitip", "t:tidakada", ""):
             i = Interaksi(self.d, 1, cid=cid)
             await self.d.bot.on_interaction(i)
             self.assertIn("versi lama", i.teks)
+
+
+class TesModeTes(Kasus):
+    atur = {"mode_tes": True}
+
+    async def ulang(self, aksi="ulang", uid=9):
+        self.d.admin.add(9)
+        i = Interaksi(self.d, uid)
+        await self.d.bot.tree.get_command("tes-ulang").callback(i, aksi=aksi)
+        return i.teks
+
+    async def test_perintah_valid_dan_khusus_admin(self):
+        c = self.d.bot.tree.get_command("tes-ulang").to_dict(self.d.bot.tree)
+        self.assertTrue(c["default_member_permissions"])
+        self.assertLessEqual(len(c["description"]), 100)
+        self.assertTrue(all(len(x["name"]) <= 100 for x in c["options"][0]["choices"]))
+        await self.d.detak(); await self.d.nitip(1)
+        self.assertIn("khusus admin", await self.ulang(uid=5))
+        self.assertTrue(self.d.db.pesanan("2026-12-23", 1))
+
+    async def test_ulang_lalu_satu_hari_penuh_lagi(self):
+        d = self.d
+        t = await d.sampai_ditagih()
+        d.db.simpan_qris(3, "png", b"x")
+        await d.kirim_gambar(1, Gambar())
+        terima_lama = tombol_di(d.dm(3).akhir)["Terima"]
+        dm_lama, kartu_lama = d.dm(2).akhir, d.rekap.akhir
+        self.assertIn("Kirim", dm_lama["content"])
+        kabar = await self.ulang()
+        self.assertIn("3 titipan lama dihapus", kabar)
+        self.assertIn("nitip-tutup", kabar)  # sudah lewat 11:40
+        self.assertFalse(d.db.pesanan_hari(t) or d.db.semua_pembeli(t) or d.db.semua_utang())
+        self.assertTrue(d.db.orang(3)["bank"] and d.db.orang(3)["qris"])
+        self.assertIn("Nitip / Ubah", tombol_di(d.umum.akhir))
+        # Yang lama ditandai dan tombolnya hilang
+        for isi in (d.dm(2).akhir, d.rekap.akhir, next(iter(d.umum.pesan.values())).isi):
+            self.assertIn("tidak berlaku", isi["content"])
+            self.assertFalse(tombol_di(isi))
+        # Cadangannya lengkap
+        cadangan, = (d.atur.folder_data / "cadangan").glob("sebelum-tes-ulang-*.db")
+        lama = Database(cadangan)
+        self.assertEqual(len(lama.pesanan_hari(t)), 3)
+        lama.tutup()
+        # Putaran kedua: rekap, tagihan, dan bukti jalan seperti baru
+        for u in (1, 2, 3):
+            await d.nitip(u)
+        await d.klik(3, f"ambil:{t}", "*")
+        i = Interaksi(d, 9)
+        await d.bot.tree.get_command("nitip-tutup").callback(i)
+        self.assertIn("Rekap", d.rekap.akhir["embed"].title)
+        await d.isi(3, (await d.klik(3, f"harga:{t}")).form, "1. a = 5k\n2. b = 6k\n3. c = 7k")
+        await d.klik(3, f"kirim:{t}")
+        await d.kirim_gambar(1, Gambar())
+        self.assertNotEqual(tombol_di(d.dm(3).akhir)["Terima"], terima_lama)
+        self.assertIn("tidak berlaku", (await d.klik(3, terima_lama, di_dm=True)).teks)
+        self.assertEqual(d.status(t)[1], "menunggu")
+        await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
+        self.assertEqual(d.status(t)[1], "lunas")
+
+    async def test_ulang_dua_kali_dan_waktu_masih_kosong(self):
+        d = self.d
+        self.assertIn("0 titipan", await self.ulang())
+        self.assertIn("11:40", await self.ulang())
+        self.assertEqual(len(list((d.atur.folder_data / "cadangan").glob("sebelum-tes-ulang-*.db"))), 1)  # jam tiruan diam
+        d.jam(11, 40); await d.detak()
+        self.assertFalse(d.db.hari("2026-12-23")["buka"])
+
+    async def test_ulang_tidak_menyentuh_hari_lain(self):
+        d = self.d
+        a = await d.sampai_ditagih()
+        d.jam(9, 0, 24)
+        b = await d.sampai_ditagih()
+        pilih = (await d.kirim_gambar(1, Gambar()))["view"].to_components()[0]["components"][0]
+        await d.klik(1, pilih["custom_id"], "semua:3", di_dm=True)  # satu bukti untuk dua hari
+        await self.ulang()
+        self.assertEqual(d.status(a), {1: "belum", 2: "belum", 3: "lunas"})
+        self.assertFalse(d.db.pesanan_hari(b))
+        self.assertEqual(d.db.kon.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    async def test_coba_pengingat_tidak_memblokir_yang_asli(self):
+        d = self.d
+        self.assertIn("Tidak ada yang belum bayar", await self.ulang("pengingat"))
+        await d.sampai_ditagih()
+        d.jam(12, 0, 25)
+        d.dm(2).tolak = galat()
+        kabar = await self.ulang("pengingat")
+        self.assertIn("ke 1 orang", kabar)
+        self.assertIn("<@2>", kabar)
+        d.dm(2).tolak = None
+        n = len(d.dm(1).pesan)
+        d.jam(16); await d.detak()
+        self.assertEqual(len(d.dm(1).pesan), n + 1)
+
+    async def test_coba_bulanan_tidak_memblokir_yang_asli(self):
+        d = self.d
+        self.assertIn("Belum ada titipan", await self.ulang("bulanan"))
+        await d.sampai_ditagih()
+        self.assertIn("Rekap Desember 2026", await self.ulang("bulanan"))
+        self.assertIn("Desember 2026", d.rekap.akhir["embed"].title)
+        n = len(d.rekap.pesan)
+        d.jam(9, 0, 2, 1, 2027); await d.detak()
+        self.assertEqual(len(d.rekap.pesan), n + 1)
 
 
 class TesWeb(Kasus):
