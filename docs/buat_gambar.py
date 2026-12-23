@@ -1,0 +1,435 @@
+"""
+Membuat ulang semua gambar di docs/gambar (butuh Windows + Microsoft Edge):
+
+    python docs/buat_gambar.py
+
+Isi pesannya diambil dari bot yang sebenarnya (lewat Discord tiruan di tests/), lalu digambar mirip Discord.
+Semua orang, rekening, dan QRIS di gambar adalah contoh.
+"""
+
+import asyncio
+import base64
+import html
+import itertools
+import json
+import random
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+AKAR = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(AKAR / "tests"), str(AKAR)]
+sys.stdout.reconfigure(encoding="utf-8")
+
+import aiohttp  # noqa: E402
+
+import tagihan  # noqa: E402
+import web  # noqa: E402
+from palsu import Dunia, Gambar, Interaksi, tombol_di  # noqa: E402
+
+HASIL = AKAR / "docs" / "gambar"
+EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+PORT_WEB, PORT_EDGE = 18099, 19333
+ORANG = {1: "Andi", 2: "Budi", 3: "Citra", 4: "Dewi", 5: "Eka", 6: "Fajar", 7: "Gita", 9: "Admin"}
+WARNA = ["#5865f2", "#eb459e", "#3ba55c", "#faa61a", "#9b59b6", "#e67e22", "#1abc9c", "#747f8d"]
+HARI = "2026-12-23"
+CHANNEL = {1: "titip-makan", 2: "rekap-titipan", 3: "invoice"}
+
+
+# ================= gambar mirip Discord =================
+
+def md(teks) -> str:
+    """Bagian Markdown Discord yang dipakai bot ini."""
+    t = html.escape(str(teks or ""), quote=False)
+    t = re.sub(r"\\([*_~`|>\\])", lambda m: f"&#{ord(m[1])};", t)
+    t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+    t = re.sub(r"&lt;@(\d+)&gt;", lambda m: f'<span class="sebut">@{ORANG.get(int(m[1]), "?")}</span>', t)
+    t = re.sub(r"&lt;#(\d+)&gt;", lambda m: f'<span class="sebut">#{CHANNEL.get(int(m[1]), "?")}</span>', t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+    t = re.sub(r"(?<![\w])_(.+?)_(?![\w])", r"<i>\1</i>", t)
+    baris = []
+    for b in t.split("\n"):
+        if b.startswith("-# "):
+            b = f'<small>{b[3:]}</small>'
+        elif b.startswith("&gt; "):
+            b = f'<span class="kutip">{b[5:]}</span>'
+        baris.append(f"<div>{b or '&nbsp;'}</div>")
+    return "".join(baris)
+
+
+def qr_contoh() -> str:
+    """Mirip QR, tapi sengaja tidak bisa di-scan."""
+    acak, n, isi = random.Random(7), 25, []
+    pojok = [(0, 0), (n - 7, 0), (0, n - 7)]
+    for x, y in itertools.product(range(n), repeat=2):
+        if not any(a - 1 <= x <= a + 7 and b - 1 <= y <= b + 7 for a, b in pojok) and acak.random() < .48:
+            isi.append(f'<rect x="{x}" y="{y}" width="1" height="1"/>')
+    for a, b in pojok:
+        isi.append(f'<path d="M{a} {b}h7v7h-7zM{a+1} {b+1}v5h5v-5z" fill-rule="evenodd"/><rect x="{a+2}" y="{b+2}" width="3" height="3"/>')
+    return (f'<div class="qr"><b>QRIS</b><svg viewBox="0 0 {n} {n}" shape-rendering="crispEdges">{"".join(isi)}</svg>'
+            '<span>CONTOH</span></div>')
+
+
+BUKTI = ('<div class="bukti"><i>✓</i><b>Transfer berhasil</b><strong>{}</strong><p>Ke Citra · BCA</p><em>contoh</em></div>')
+
+
+def tombol(k: dict) -> str:
+    gaya = {1: "biru", 2: "abu", 3: "hijau", 4: "merah", 5: "abu"}[k["style"]]
+    emoji = (k.get("emoji") or {}).get("name", "")
+    return (f'<span class="tombol {gaya}{" mati" if k.get("disabled") else ""}">{emoji} {html.escape(k["label"])}'
+            + (' <u>↗</u>' if k["style"] == 5 else "") + "</span>")
+
+
+def daftar_pilihan(k: dict, buka: int, pilih: tuple) -> str:
+    h = f'<div class="pilih">{html.escape(k["placeholder"])}<u>⌄</u></div>'
+    if buka:
+        h += '<div class="opsi">'
+        for o in k["options"][:buka]:
+            kena = o["value"] in pilih
+            h += (f'<div class="{"kena" if kena else ""}"><span class="e">{(o.get("emoji") or {}).get("name", "")}</span><span>'
+                  f'{html.escape(o["label"])}' + (f'<small>{html.escape(o["description"])}</small>' if o.get("description") else "")
+                  + f'</span><i class="{"ya" if kena else ""}"></i></div>')
+        h += "</div>"
+    return h
+
+
+def embed(e) -> str:
+    d = e.to_dict()
+    h = f'<div class="embed" style="border-color:#{d.get("color", 0x1e1f22):06x}">'
+    if d.get("title"):
+        h += f'<div class="jud">{md(d["title"])}</div>'
+    if d.get("description"):
+        h += md(d["description"])
+    if d.get("fields"):
+        h += '<div class="bidang">' + "".join(
+            f'<div class="{"" if f.get("inline", True) else "penuh"}"><b>{md(f["name"])}</b>{md(f["value"])}</div>' for f in d["fields"]) + "</div>"
+    if d.get("footer"):
+        h += f'<div class="kaki">{html.escape(d["footer"]["text"])}</div>'
+    return h + "</div>"
+
+
+def pesan(isi: dict, jam="09.00", siapa: int | None = None, pribadi=False, buka=0, pilih=(), bukti="", gambar=True) -> str:
+    """siapa=None berarti dari bot. buka = tampilkan sekian pilihan pertama dari menu yang diklik."""
+    nama = ORANG[siapa] if siapa else "Titip Makan"
+    foto = (f'<span class="foto" style="background:{WARNA[siapa % 8]}">{nama[0]}</span>' if siapa else '<span class="foto bot">🍱</span>')
+    h = (f'<div class="pesan{" pribadi" if pribadi else ""}">{foto}<div class="badan"><div class="nama"><b>{nama}</b>'
+         + ("" if siapa else '<span class="app">APP</span>') + f"<time>{jam}</time></div>")
+    if isi.get("content"):
+        h += f'<div class="teks">{md(isi["content"])}</div>'
+    if isi.get("embed"):
+        h += embed(isi["embed"])
+    if bukti:
+        h += BUKTI.format(bukti)
+    elif gambar and (isi.get("files") or isi.get("attachments")):
+        h += qr_contoh()
+    for b in isi["view"].to_components() if isi.get("view") else []:
+        k = b["components"]
+        h += daftar_pilihan(k[0], buka, pilih) if k[0]["type"] == 3 else f'<div class="deret">{"".join(map(tombol, k))}</div>'
+    if pribadi:
+        h += '<div class="hanya">👁 Hanya kamu yang bisa melihat pesan ini</div>'
+    return h + "</div></div>"
+
+
+def form(f, *nilai) -> str:
+    h = f'<div class="form"><div class="jf">{html.escape(f.title)}<u>✕</u></div>'
+    for x, v in itertools.zip_longest(f.children, nilai):
+        k = x.to_component_dict()
+        v = v if v is not None else k.get("value")
+        h += (f'<label>{html.escape(k["label"])}{" <s>*</s>" if k.get("required") else ""}</label>'
+              f'<div class="kolom{" besar" if k["style"] == 2 else ""}{"" if v else " kosong"}">{html.escape(v or k.get("placeholder") or "")}</div>')
+    return h + '<div class="kirim"><span class="tombol polos">Batal</span><span class="tombol biru">Kirim</span></div></div>'
+
+
+def perintah(siapa: int, teks: str) -> str:
+    return f'<div class="slash"><b style="color:{WARNA[siapa % 8]}">{ORANG[siapa]}</b> memakai <span class="sebut">{html.escape(teks)}</span></div>'
+
+
+def layar(judul: str, *isi: str, lebar=560) -> str:
+    return f'<section style="width:{lebar}px"><h4>{html.escape(judul)}</h4><div class="isi">{"".join(isi)}</div></section>'
+
+
+def dm(siapa: int, *isi: str, **k) -> str:
+    return layar(f"✉  DM {ORANG[siapa]} dengan bot", *isi, **k)
+
+
+def kanal(nama: str, *isi: str, **k) -> str:
+    return layar(f"#  {nama}", *isi, **k)
+
+
+GAYA = """
+*{box-sizing:border-box}body{margin:0;background:#1e1f22;font:15px/1.4 "gg sans","Noto Sans","Segoe UI",sans-serif;color:#dbdee1}
+#kanvas{display:inline-flex;gap:18px;padding:18px;align-items:flex-start;background:#1e1f22}
+section{background:#313338;border-radius:10px;overflow:hidden;flex:none}h4{margin:0;padding:11px 16px;border-bottom:1px solid #26272b;color:#f2f3f5;font-size:15px}
+.isi{padding:14px 16px 16px;display:grid;gap:16px}.pesan{display:flex;gap:13px;min-width:0}.badan{min-width:0;flex:1}
+.pribadi{background:rgba(88,101,242,.09);border-left:2px solid #5865f2;margin:0 -16px;padding:8px 16px 8px 14px}
+.foto{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;color:#fff}.foto.bot{background:#0a4f3c;font-size:19px}
+.nama{display:flex;align-items:center;gap:6px;color:#f2f3f5}.nama b{font-weight:600}time{font-size:12px;color:#949ba4}.app{background:#5865f2;color:#fff;font-size:10px;font-weight:700;border-radius:3px;padding:1px 4px}
+.sebut{background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:3px;padding:0 2px;font-weight:500}code{background:#1e1f22;border-radius:4px;padding:1px 5px;font:13px Consolas,monospace}
+small{color:#949ba4;font-size:12.5px}.kutip{display:block;border-left:4px solid #4e5058;padding-left:10px}
+.embed{background:#2b2d31;border-left:4px solid;border-radius:4px;padding:11px 14px 13px;margin-top:6px;font-size:14px}.jud{font-weight:700;color:#f2f3f5;font-size:16px;margin-bottom:6px}
+.bidang{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.penuh{grid-column:1/-1}.kaki{font-size:12px;color:#b5bac1;margin-top:10px}
+.deret{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.tombol{border-radius:4px;padding:7px 14px;color:#fff;font-weight:500;font-size:14px}.tombol u,.jf u,.pilih u{text-decoration:none}
+.biru{background:#5865f2}.abu{background:#4e5058}.hijau{background:#248046}.merah{background:#da373c}.mati{opacity:.45}.polos{color:#dbdee1}
+.pilih{display:flex;justify-content:space-between;background:#1e1f22;border:1px solid #1a1b1e;border-radius:5px;padding:9px 12px;margin-top:8px;color:#949ba4}
+.opsi{background:#2b2d31;border:1px solid #1e1f22;border-radius:5px;margin-top:3px;overflow:hidden}.opsi>div{display:flex;align-items:center;gap:10px;padding:7px 12px}.opsi>.kena{background:#404249}.opsi small{display:block}.opsi span:nth-child(2){flex:1}
+.opsi i{width:17px;height:17px;border:2px solid #80848e;border-radius:4px}.opsi i.ya{background:#5865f2;border-color:#5865f2}
+.hanya{font-size:12px;color:#949ba4;margin-top:7px}.slash{font-size:13px;color:#b5bac1;margin-bottom:-8px;padding-left:51px}
+.form{background:#313338;border:1px solid #1e1f22;border-radius:8px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.45)}.jf{display:flex;justify-content:space-between;font-size:18px;font-weight:700;color:#f2f3f5;margin-bottom:6px}
+label{display:block;font-size:12.5px;font-weight:700;color:#b5bac1;margin:12px 0 6px}label s{color:#f23f42;text-decoration:none}.kolom{background:#1e1f22;border-radius:4px;padding:9px 11px;white-space:pre-wrap}.besar{min-height:120px}.kosong{color:#6d7178}
+.kirim{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.qr{position:relative;width:170px;background:#fff;color:#111;border-radius:8px;padding:9px 13px 13px;margin-top:8px;text-align:center}.qr svg{display:block;width:100%}.qr span{position:absolute;left:0;right:0;top:50%;margin:auto;width:92px;background:#c42f22;color:#fff;font-weight:800;border-radius:4px;transform:rotate(-14deg)}
+.bukti{width:210px;background:#fff;color:#1d2b24;border-radius:10px;padding:15px;margin-top:8px;text-align:center}.bukti i{display:grid;place-items:center;width:36px;height:36px;margin:0 auto 6px;border-radius:50%;background:#248046;color:#fff;font-style:normal;font-weight:800}.bukti b,.bukti strong{display:block}.bukti strong{font-size:22px}.bukti p{margin:2px 0;color:#5b6a62}.bukti em{font-size:12px;color:#5b6a62}
+#kanvas img{display:block;border-radius:14px}
+"""
+
+
+# ================= satu hari contoh =================
+
+class Contoh(Dunia):
+    def orang(self, uid):
+        o = super().orang(uid)
+        o.display_name = ORANG[uid]
+        return o
+
+    def pesan_web(self, uid: int, menu: str, lauk: dict[str, int], detail="", catatan=""):
+        """Seperti pesan lewat web: harga diambil dari katalog."""
+        harga = {n: h for grup in self.atur.katalog[menu].values() for n, h in grup}
+        self.db.catat_nama(uid, ORANG[uid])
+        assert self.db.simpan_pesanan(HARI, uid, {"menu": menu, "detail": detail, "catatan": catatan, "item": [
+            {"nama": n, "qty": q, "harga": harga[n]} for n, q in lauk.items()]}, "x")
+
+    async def ketik(self, uid: int, nama: str, **isi) -> Interaksi:
+        i = Interaksi(self, uid)
+        await self.bot.tree.get_command(nama).callback(i, **isi)
+        return i
+
+
+def gabung(i: Interaksi) -> dict:
+    """Balasan terakhir setelah semua editnya."""
+    return {k: v for j in i.jawaban for k, v in j.items()}
+
+
+async def adegan_discord() -> dict[str, str]:
+    g: dict[str, str] = {}
+    d = Contoh(channel_nitip="titip-makan", channel_rekap="rekap-titipan", channel_tagihan="invoice", ping_here=False, mode_tes=True)
+    d.umum.name, d.rekap.name, d.invoice.name = CHANNEL.values()
+    d.admin.add(9)
+    d.bot.alamat_web = "http://contoh"
+    try:
+        await d.detak()
+        d.jam(9, 20)
+        menu = await d.klik(2, f"nitip:{HARI}")
+        f = (await d.klik(2, f"pilih:{HARI}", "m:Bakso")).form
+        isian = ("Bakso urat 1 porsi, es teh", "Bakso Pak Kumis", "pedas, tanpa seledri")
+        kolom = form(f, *isian)
+        jadi = await d.isi(2, f, *isian)
+        g["02-nitip"] = kanal("titip-makan", pesan(gabung(menu), pribadi=True, buka=7, pilih=("m:Bakso",)), lebar=520) \
+            + layar("Isi pesanan", kolom, pesan(gabung(jadi), pribadi=True), lebar=480)
+
+        d.pesan_web(1, "Warteg", {"Nasi putih": 1, "Ayam goreng": 1, "Tempe orek": 1})
+        d.pesan_web(4, "Warteg", {"Nasi setengah": 1, "Telur balado": 1, "Tempe orek": 1}, catatan="kuah dipisah")
+        d.pesan_web(3, "Warteg", {"Nasi putih": 1, "Rendang": 1})
+        await d.nitip(5, "Bakso", "Bakso kecil 1 porsi")
+
+        rek = (await d.klik(3, f"beli:{HARI}")).form
+        kolom = form(rek, "BCA", "0000 1234 5678", "Citra Contoh")
+        await d.isi(3, rek, "BCA", "0000 1234 5678", "Citra Contoh")
+        q = Interaksi(d, 3)
+        await tagihan.atur_qris(q, Gambar())
+        g["09-rekening-qris"] = layar("Rekening, sekali isi", kolom, lebar=440) + kanal(
+            "titip-makan", perintah(3, "/qris"), pesan(gabung(q), pribadi=True), lebar=520)
+
+        tawar = await d.klik(3, f"beli:{HARI}")
+        ambil = await d.klik(3, f"ambil:{HARI}", ["m:Warteg"])
+        g["03-aku-yang-beli"] = kanal("titip-makan", pesan(gabung(tawar), pribadi=True, buka=5, pilih=("m:Warteg",)), lebar=520) \
+            + kanal("titip-makan", pesan(gabung(ambil), pribadi=True), lebar=480)
+        await d.isi(6, (await d.klik(6, f"beli:{HARI}")).form, "DANA", "0800 0000 0000", "Fajar Contoh")
+        await d.klik(6, f"ambil:{HARI}", ["*"])
+        await d.klik(6, f"cara:{HARI}", "gofood")
+        g["01-pesan-harian"] = kanal("titip-makan", pesan(d.umum.akhir), lebar=700)
+
+        d.jam(11, 40)
+        await d.detak()
+        rekap = [pesan(p.isi, "11.40") for p in d.rekap.pesan.values()]
+        g["04-rekap-dan-daftar-belanja"] = kanal("rekap-titipan", *rekap, lebar=580) + dm(3, pesan(d.dm(3).akhir, "11.40"), lebar=440)
+
+        lepas = await d.klik(6, f"lepas:{HARI}:6")
+        await d.klik(6, f"lepas2:{HARI}:6", ["5"])
+        lowong = d.rekap.akhir
+        bantu = await d.klik(3, f"beli:{HARI}")
+        g["05-lepas-titipan"] = kanal("rekap-titipan", pesan(gabung(lepas), "11.45", pribadi=True, buka=5, pilih=("5",)),
+                                      pesan(lowong, "11.45"), lebar=540) \
+            + kanal("rekap-titipan", pesan(gabung(bantu), "11.46", pribadi=True), lebar=520)
+        await d.klik(6, f"orang:{HARI}", ["5"])
+
+        f = (await d.klik(3, f"harga:{HARI}:3")).form
+        baris = f.isi.default.split("\n")
+        harga = ["20000", "13k", "20.000"]
+        teks = "\n".join(b.rsplit("=", 1)[0] + f"= {h}" for b, h in zip(baris, harga, strict=True))
+        kolom = form(f, teks)
+        cek = await d.isi(3, f, teks)
+        g["06-isi-harga"] = layar("Isi harga", kolom, lebar=520) + kanal("rekap-titipan", pesan(gabung(cek), "12.40", pribadi=True), lebar=480)
+        await d.klik(3, f"kirim:{HARI}:3")
+        f6 = (await d.klik(6, f"harga:{HARI}:6")).form
+        await d.isi(6, f6, "\n".join(b.rsplit("=", 1)[0] + f"= {h}" for b, h in zip(f6.isi.default.split("\n"), ("25k", "18k"))))
+        await d.klik(6, f"kirim:{HARI}:6")
+
+        tagih = d.dm(1).akhir
+        await d.kirim_gambar(1, Gambar())
+        terus, minta = d.dm(1).akhir, d.dm(3).akhir
+        invoice_awal = next(p for p in d.invoice.pesan.values() if "Citra" in p.isi["embed"].title)
+        awal = dict(invoice_awal.isi)
+        utang = await d.ketik(4, "utang")
+        belum = await d.klik(9, "belum")
+        i = await d.klik(3, tombol_di(minta)["Terima"], di_dm=True)
+        g["08-bukti-dan-konfirmasi"] = dm(1, pesan(tagih, "12.41"), pesan({}, "12.50", siapa=1, bukti="Rp20.000"), pesan(terus, "12.50"),
+                                          pesan(d.dm(1).akhir, "12.52"), lebar=500) \
+            + dm(3, pesan({**minta, "files": None}, "12.50", bukti="Rp20.000"), pesan({**gabung(i), "files": None}, "12.52", bukti="Rp20.000"), lebar=500)
+        await d.klik(3, f"lunasi2:{HARI}", ["4"])
+        g["07-invoice"] = kanal("invoice", pesan(awal, "12.41"), lebar=540) + kanal("invoice", pesan(invoice_awal.isi, "12.41"), lebar=540)
+        g["10-tagihanku"] = kanal("titip-makan", perintah(4, "/utang"), pesan(gabung(utang), "13.00", pribadi=True), lebar=520) \
+            + kanal("titip-makan", pesan(gabung(belum), "13.00", pribadi=True), lebar=440)
+
+        d.jam(16, 0, 25)
+        await d.detak()
+        assert await tagihan.rekap_bulanan(d.bot, "2026-12", coba=True)
+        g["11-pengingat-dan-rekap-bulanan"] = dm(2, pesan(d.dm(2).akhir, "Jumat 16.00"), lebar=480) \
+            + kanal("rekap-titipan", pesan(d.rekap.akhir, "1 Januari 09.00"), lebar=540)
+
+        d.jam(13, 0, 23)
+        libur = await d.ketik(9, "libur", tanggal="2026-12-24", keterangan="Cuti bersama Natal")
+        ulang = await d.ketik(9, "tes-ulang", aksi="ulang")
+        g["12-perintah-admin"] = kanal("titip-makan", perintah(9, "/libur"), pesan(gabung(libur), "13.05", pribadi=True), perintah(9, "/tes-ulang"),
+                                       pesan(gabung(ulang), "13.10", pribadi=True), lebar=620)
+    finally:
+        d.bubar()
+    return g
+
+
+# ================= browser =================
+
+class Peramban:
+    def __init__(self, ws):
+        self.ws, self.no = ws, itertools.count(1)
+
+    async def perintah(self, m: str, **a) -> dict:
+        n = next(self.no)
+        await self.ws.send_json({"id": n, "method": m, "params": a})
+        while True:
+            j = await self.ws.receive_json(timeout=20)
+            if j.get("method") == "Runtime.exceptionThrown":
+                raise RuntimeError(str(j["params"])[:400])
+            if j.get("id") == n:
+                if "error" in j:
+                    raise RuntimeError(f"{m}: {j['error']}")
+                return j["result"]
+
+    async def js(self, kode: str):
+        h = await self.perintah("Runtime.evaluate", expression=kode, awaitPromise=True, returnByValue=True)
+        if "exceptionDetails" in h:
+            raise RuntimeError(f"{kode}: {h['exceptionDetails'].get('exception', {}).get('description')}")
+        return h["result"].get("value")
+
+    async def ukur(self, w: int, h: int, skala: float = 1.5):
+        await self.perintah("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=skala, mobile=w < 700)
+
+    async def foto(self, **a) -> bytes:
+        return base64.b64decode((await self.perintah("Page.captureScreenshot", format="png", **a))["data"])
+
+    async def gambar(self, nama: str, isi: str, skala=1.5):
+        await self.ukur(1500, 900, skala)
+        utuh = f'<!doctype html><meta charset="utf-8"><style>{GAYA}</style><div id="kanvas">{isi}</div>'
+        await self.js(f"document.documentElement.innerHTML = {json.dumps(utuh)}")
+        await self.js("Promise.all([...document.images].map(x => x.decode()))")
+        w, h = await self.js("(r => [Math.ceil(r.width), Math.ceil(r.height)])(document.getElementById('kanvas').getBoundingClientRect())")
+        (HASIL / f"{nama}.png").write_bytes(await self.foto(clip={"x": 0, "y": 0, "width": w, "height": h, "scale": 1}, captureBeyondViewport=True))
+        print(f"{nama}.png {w}x{h}")
+
+
+async def adegan_web(b: Peramban) -> tuple[list[bytes], bytes]:
+    d = Contoh(web_port=PORT_WEB, ping_here=False)
+    d.bot.loop = asyncio.get_running_loop()
+    jalan = await web.jalankan(d.bot)
+    assert jalan, "port web terpakai"
+    try:
+        await d.detak()
+        d.pesan_web(4, "Warteg", {"Nasi setengah": 1, "Telur balado": 1, "Tempe orek": 1})
+        d.pesan_web(3, "Warteg", {"Nasi putih": 1, "Rendang": 1})
+        await d.nitip(2, "Bakso", "Bakso urat 1 porsi")
+        d.db.catat_nama(1, ORANG[1])
+        url = f"http://127.0.0.1:{PORT_WEB}/?t={d.bot.kunci_web.buat(1, HARI)}"
+        tutup = web.keadaan(d.bot, 1, HARI)["tutup_ms"]
+        jamnya = await b.perintah("Page.addScriptToEvaluateOnNewDocument", source=f"Date.now = () => {tutup - 95 * 60000}")
+
+        async def buka(w, h):
+            await b.ukur(w, h)
+            await b.perintah("Page.navigate", url=url)
+            await asyncio.sleep(.8)
+
+        async def pilih():
+            await b.js("document.querySelector('[data-m=\"Warteg\"]').click()")
+            for k in ("Nasi|Nasi putih", "Ayam|Ayam goreng"):
+                await b.js(f"document.querySelector('.row[data-k=\"{k}\"]').click()")
+            await asyncio.sleep(.4)
+
+        hp = []
+        await buka(390, 844)
+        hp.append(await b.foto())
+        await pilih()
+        hp.append(await b.foto())
+        await buka(1280, 800)
+        await pilih()
+        laptop = await b.foto()
+        await buka(390, 844)
+        await pilih()
+        await b.js("document.getElementById('kirim').click()")
+        await asyncio.sleep(1)
+        assert d.db.pesanan(HARI, 1), "pesanan dari web tidak tersimpan"
+        await buka(390, 844)
+        hp.append(await b.foto())
+        await b.perintah("Page.removeScriptToEvaluateOnNewDocument", identifier=jamnya["identifier"])
+        return hp, laptop
+    finally:
+        await jalan.cleanup()
+        d.bubar()
+
+
+async def main():
+    HASIL.mkdir(parents=True, exist_ok=True)
+    adegan = await adegan_discord()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profil:
+        edge = subprocess.Popen([EDGE, "--headless=new", f"--remote-debugging-port={PORT_EDGE}", f"--user-data-dir={profil}",
+                                 "--no-first-run", "--hide-scrollbars", "--disable-extensions", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            async with aiohttp.ClientSession() as c:
+                for _ in range(60):
+                    try:
+                        async with c.get(f"http://127.0.0.1:{PORT_EDGE}/json") as x:
+                            tab = next(t for t in await x.json() if t["type"] == "page")
+                        break
+                    except (aiohttp.ClientError, StopIteration):
+                        await asyncio.sleep(.25)
+                async with c.ws_connect(tab["webSocketDebuggerUrl"], max_msg_size=0) as ws:
+                    b = Peramban(ws)
+                    for x in ("Page", "Runtime"):
+                        await b.perintah(x + ".enable")
+                    await b.perintah("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "light"}])
+                    hp, laptop = await adegan_web(b)
+                    await b.perintah("Page.navigate", url="about:blank")
+                    await asyncio.sleep(.3)
+                    for nama, isi in sorted(adegan.items()):
+                        await b.gambar(nama, isi)
+
+                    def img(data: bytes, w: int) -> str:
+                        return f'<img width="{w}" src="data:image/png;base64,{base64.b64encode(data).decode()}">'
+                    await b.gambar("13-web-hp", "".join(img(x, 390) for x in hp), 1.25)
+                    await b.gambar("14-web-laptop", img(laptop, 1280), 1.25)
+        finally:
+            edge.terminate()
+            edge.wait(10)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

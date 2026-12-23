@@ -32,6 +32,7 @@ h1,h2,h3,p{margin:0}
 .kanopi .lebar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
 .kanopi h1{font-size:23px;line-height:1.15;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
 .kanopi p{font-size:14px;opacity:.85;margin-top:4px}
+.mentah{display:inline-block;margin-bottom:7px;border:1px dashed var(--kunyit);color:var(--kunyit);border-radius:6px;padding:1px 8px;font-size:13px;font-weight:700}
 .jam{text-align:right;flex:none}
 .jam b{display:block;font-size:23px;line-height:1.15;font-weight:800}
 .jam span{display:inline-block;font-size:14px;margin-top:4px;opacity:.85}
@@ -158,7 +159,10 @@ label small{font-weight:400;color:var(--mute);font-size:14px}
 
 <header>
   <div class="kanopi"><div class="lebar">
-    <div><h1>Titip makan siang</h1><p id="tanggal"></p><p id="pembeli"></p></div>
+    <div>
+      <!-- Hapus baris ini kalau tampilannya sudah selesai dipoles -->
+      <span class="mentah">Hasil mentah, belum dipoles</span>
+      <h1>Titip makan siang</h1><p id="tanggal"></p><p id="pembeli"></p></div>
     <div class="jam angka" id="jam"><b></b><span></span></div>
   </div></div>
   <div class="rumbai"></div>

@@ -5,9 +5,9 @@ pesan → beli → isi harga asli → tagih → bayar → konfirmasi.
 
 - Beberapa orang bisa berangkat beli di hari yang sama. Tagihan masing-masing terpisah.
 - Bayar lewat transfer, QRIS, atau tunai. Lunas hanya kalau yang punya tagihan sudah klik **Terima**.
-- Pesan dari tombol Discord, atau dari halaman web di HP:
+- Pesan dari tombol Discord, atau dari halaman web di HP.
 
-![Halaman web: pilih menu, pilih lauk, dan nota](docs/web.png)
+**Status: masih dibuat dan dites.** Lihat [preview semua fitur](#preview-fitur).
 
 ## Menyalakan di PC
 
@@ -23,13 +23,99 @@ Tagihan (invoice) semua pembeli masuk ke `TAGIHAN_CHANNEL`. Kalau kosong, ikut `
 ### Pindah ke server lain
 
 1. Undang bot ke server itu, dan pastikan bot boleh melihat dan mengirim pesan (termasuk Embed Links) di channel-channelnya.
-2. Ubah di `.env`: `GUILD_ID` (ID server), `NITIP_CHANNEL`, `TITIPAN_CHANNEL`, `TAGIHAN_CHANNEL`. Kode tidak perlu diubah.
+2. Ubah di `.env`: `GUILD_ID` (ID server), `NITIP_CHANNEL`, `TITIPAN_CHANNEL`, `TAGIHAN_CHANNEL`. Ubah `MODE_TES=false`. Kode tidak perlu diubah.
 3. Matikan bot, ganti nama folder `data` jadi `data-tes` supaya tagihan percobaan tidak ikut. Rekening dan QRIS perlu diisi lagi.
 4. Jalankan `jalankan.bat`. Tidak boleh ada tulisan "tidak ketemu" atau "izin bot kurang".
 
 Sudah cocok? Ubah di `.env`: `NITIP_CHANNEL=general`, `TITIPAN_CHANNEL=titipan-masuk`, `PING_HERE=true`, lalu jalankan ulang.
 
 Bot hanya hidup selama jendelanya terbuka, dan web-nya hanya bisa dibuka dari Wi-Fi yang sama. Kalau Windows Firewall bertanya, pilih **Allow** untuk Private network.
+
+## Preview fitur
+
+Gambar Discord di bawah digambar ulang dari isi pesan bot yang sebenarnya, jadi tampilannya bisa sedikit berbeda dari aplikasi Discord. Semua nama, rekening, QRIS, dan bukti transfer adalah contoh.
+
+### 1. Pesan harian
+
+Muncul otomatis jam 09:00. Semua titipan dan siapa yang membelikan terlihat di satu pesan.
+
+![Pesan harian](docs/gambar/01-pesan-harian.png)
+
+### 2. Nitip lewat Discord
+
+Klik **Nitip / Ubah**, pilih menu, lalu isi pesanan. Tombol **Buka menu lengkap** membuka halaman web.
+
+![Nitip lewat Discord](docs/gambar/02-nitip.png)
+
+### 3. Jadi yang beli
+
+Klik **Aku yang beli**, lalu pilih menunya. Pembeli lain bisa mengambil sisanya.
+
+![Jadi yang beli](docs/gambar/03-aku-yang-beli.png)
+
+### 4. Rekap dan daftar belanja
+
+Titipan tutup jam 11:40. Tiap pembeli dapat rekap di channel dan daftar belanja di DM.
+
+![Rekap dan daftar belanja](docs/gambar/04-rekap-dan-daftar-belanja.png)
+
+### 5. Lepas titipan ke pembeli lain
+
+Titipan yang dilepas diumumkan, lalu bisa diambil pembeli lain.
+
+![Lepas titipan ke pembeli lain](docs/gambar/05-lepas-titipan.png)
+
+### 6. Isi harga asli
+
+Pembeli mengisi harga setelah belanja dan mengecek totalnya sebelum tagihan dikirim.
+
+![Isi harga asli](docs/gambar/06-isi-harga.png)
+
+### 7. Invoice
+
+Semua invoice masuk ke satu channel. Kiri: masih ada yang belum bayar. Kanan: lunas semua.
+
+![Invoice](docs/gambar/07-invoice.png)
+
+### 8. Bukti transfer sampai lunas
+
+Penitip mengirim screenshot ke DM bot. Bot meneruskannya ke pembeli, dan statusnya jadi lunas setelah pembeli klik **Terima**.
+
+![Bukti transfer sampai lunas](docs/gambar/08-bukti-dan-konfirmasi.png)
+
+### 9. Rekening dan QRIS
+
+Cukup diisi sekali, lalu ikut di semua tagihan.
+
+![Rekening dan QRIS](docs/gambar/09-rekening-qris.png)
+
+### 10. Tagihanku dan siapa yang belum bayar
+
+![Tagihanku dan siapa yang belum bayar](docs/gambar/10-tagihanku.png)
+
+### 11. Pengingat Jumat dan rekap bulanan
+
+Dikirim otomatis tiap Jumat 16:00 dan tiap tanggal 1.
+
+![Pengingat Jumat dan rekap bulanan](docs/gambar/11-pengingat-dan-rekap-bulanan.png)
+
+### 12. Perintah admin
+
+`/libur` untuk menandai hari libur. `/tes-ulang` hanya ada di mode tes.
+
+![Perintah admin](docs/gambar/12-perintah-admin.png)
+
+### 13. Halaman web (hasil mentah)
+
+> **Hasil mentah:** tampilan web belum dipoles dan masih akan berubah. Fungsinya sudah jalan: pilih menu, pilih lauk, simpan, ubah, dan batal.
+
+Di HP: pilih menu, pilih lauk, lalu nota.
+
+![Halaman web di HP](docs/gambar/13-web-hp.png)
+
+Di laptop:
+
+![Halaman web di laptop](docs/gambar/14-web-laptop.png)
 
 ## Alur satu hari
 
@@ -65,10 +151,15 @@ Status: ⏳ belum bayar · 🔎 menunggu konfirmasi · ✅ lunas
 | `/ingatkan` | DM semua yang belum bayar ke kamu (sekali sehari) |
 | `/nitip-buka`, `/nitip-tutup` | (admin) Buka atau tutup titipan sekarang |
 | `/libur [tanggal] [keterangan]` | (admin) Lihat, tambah, atau hapus libur |
+| `/tes-ulang` | (admin, hanya mode tes) Ulangi hari ini dari kosong, atau coba pengingat dan rekap bulanan sekarang |
 
 Admin = yang punya izin **Manage Messages**.
 
 Otomatis: pengingat utang tiap Jumat 16:00, dan rekap bulan lalu tiap tanggal 1.
+
+### Mode tes
+
+Dengan `MODE_TES=true` di `.env`, ada perintah `/tes-ulang`. Pilihan **Mulai hari ini dari kosong** mencadangkan data ke `data/cadangan/`, menghapus titipan dan tagihan hari itu, lalu membuka titipan baru. Rekening, QRIS, dan hari lain tetap. Pilihan pengingat mengirim DM sungguhan ke semua yang belum bayar.
 
 ## Yang bisa diubah
 
@@ -89,3 +180,7 @@ Kalau database rusak, bot menolak jalan supaya data tidak tertimpa. Matikan bot,
     python -m unittest discover -s tests
 
 Tes memakai Discord tiruan, jadi tidak butuh token.
+
+Setelah tampilan berubah, buat ulang gambar preview (butuh Microsoft Edge):
+
+    python docs/buat_gambar.py
