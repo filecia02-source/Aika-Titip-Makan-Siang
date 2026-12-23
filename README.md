@@ -1,0 +1,91 @@
+# Bot Titip Makan Siang
+
+Mengurus titipan makan siang di Discord dari awal sampai lunas:
+pesan → beli → isi harga asli → tagih → bayar → konfirmasi.
+
+- Beberapa orang bisa berangkat beli di hari yang sama. Tagihan masing-masing terpisah.
+- Bayar lewat transfer, QRIS, atau tunai. Lunas hanya kalau yang punya tagihan sudah klik **Terima**.
+- Pesan dari tombol Discord, atau dari halaman web di HP:
+
+![Halaman web: pilih menu, pilih lauk, dan nota](docs/web.png)
+
+## Menyalakan di PC
+
+Butuh Windows dan Python 3.11 ke atas.
+
+1. Salin `.env.example` jadi `.env`. Di [Discord Developer Portal](https://discord.com/developers/applications), buka aplikasinya → **Bot** → **Reset Token**. Tempel ke `DISCORD_TOKEN` di `.env`. Jangan dibagikan ke siapa pun.
+2. **OAuth2 → URL Generator**: centang `bot` dan `applications.commands`, lalu izin **View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Mention Everyone**. Buka link-nya untuk mengundang bot.
+3. Buat channel `#tes-nitip` di server. Bawaannya bot dalam mode tes: semua pesan masuk ke sana, tanpa `@here`.
+4. Klik dua kali `jalankan.bat`.
+
+Tagihan (invoice) semua pembeli masuk ke `TAGIHAN_CHANNEL`. Kalau kosong, ikut `TITIPAN_CHANNEL`.
+
+### Pindah ke server lain
+
+1. Undang bot ke server itu, dan pastikan bot boleh melihat dan mengirim pesan (termasuk Embed Links) di channel-channelnya.
+2. Ubah di `.env`: `GUILD_ID` (ID server), `NITIP_CHANNEL`, `TITIPAN_CHANNEL`, `TAGIHAN_CHANNEL`. Kode tidak perlu diubah.
+3. Matikan bot, ganti nama folder `data` jadi `data-tes` supaya tagihan percobaan tidak ikut. Rekening dan QRIS perlu diisi lagi.
+4. Jalankan `jalankan.bat`. Tidak boleh ada tulisan "tidak ketemu" atau "izin bot kurang".
+
+Sudah cocok? Ubah di `.env`: `NITIP_CHANNEL=general`, `TITIPAN_CHANNEL=titipan-masuk`, `PING_HERE=true`, lalu jalankan ulang.
+
+Bot hanya hidup selama jendelanya terbuka, dan web-nya hanya bisa dibuka dari Wi-Fi yang sama. Kalau Windows Firewall bertanya, pilih **Allow** untuk Private network.
+
+## Alur satu hari
+
+| Jam | Yang terjadi |
+|---|---|
+| 09:00 | Pesan titipan muncul. Klik **Nitip / Ubah** untuk memesan, **Aku yang beli** untuk jadi pembeli |
+| 11:40 | Titipan ditutup. Rekap masuk channel, daftar belanja masuk DM tiap pembeli |
+| Setelah beli | Pembeli klik **Isi harga**, cek totalnya, lalu **Kirim tagihan** |
+| Bayar | Kirim screenshot transfer ke DM bot, atau klik **Bayar tunai** |
+| Konfirmasi | Pembeli klik **Terima** atau **Tolak** di DM |
+
+### Lebih dari satu pembeli
+
+Setelah klik **Aku yang beli**, tiap pembeli memilih mau beliin menu apa saja (boleh beberapa), atau **semua yang tidak diambil orang lain**. Titipan yang masuk belakangan otomatis ikut ke pembeli menunya.
+
+- Tiap pembeli punya daftar belanja, harga, rekening/QRIS, dan kartu tagihan sendiri.
+- Mau membagi satu menu ke dua orang? Setelah titipan tutup, pembeli pertama klik **Lepas titipan** dan pilih orangnya, lalu pembeli kedua klik **Aku yang beli** untuk mengambilnya.
+- Titipan yang belum ada pembelinya diumumkan di channel rekap waktu tutup.
+- Kalau seorang pembeli tidak bisa dihubungi, admin bisa klik **Lepas titipan** miliknya.
+
+Harga bisa ditulis `29000`, `29.000`, `29k`, atau `gratis`. Harga masih bisa diubah setelah ditagih, selama orangnya belum bayar.
+
+Status: ⏳ belum bayar · 🔎 menunggu konfirmasi · ✅ lunas
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `/rekap [tanggal]` | Titipan satu hari |
+| `/utang` | Tagihanmu, dan siapa yang belum bayar ke kamu |
+| `/rekening` | Isi, ganti, atau hapus rekening |
+| `/qris [gambar]` | Pasang, lihat, atau hapus QRIS. Gambarnya ikut di tagihan |
+| `/ingatkan` | DM semua yang belum bayar ke kamu (sekali sehari) |
+| `/nitip-buka`, `/nitip-tutup` | (admin) Buka atau tutup titipan sekarang |
+| `/libur [tanggal] [keterangan]` | (admin) Lihat, tambah, atau hapus libur |
+
+Admin = yang punya izin **Manage Messages**.
+
+Otomatis: pengingat utang tiap Jumat 16:00, dan rekap bulan lalu tiap tanggal 1.
+
+## Yang bisa diubah
+
+Restart bot setelah mengubah:
+
+- `menu.txt`: daftar menu (maksimal 22).
+- `katalog.json`: lauk dan perkiraan harga untuk web. Nama menunya harus sama dengan di `menu.txt`.
+- `libur.txt`: hari libur nasional. Cuti bersama ada di bagian bawah, belum aktif.
+- `.env`: jam, channel (nama atau ID), port.
+
+## Data
+
+Semua ada di folder `data/`: `titipan.db`, log `bot.log`, dan `cadangan/` (salinan harian, 14 hari terakhir).
+Kalau database rusak, bot menolak jalan supaya data tidak tertimpa. Matikan bot, hapus `titipan.db-wal` dan `titipan.db-shm`, lalu salin cadangan terbaru jadi `data/titipan.db`.
+
+## Tes
+
+    python -m unittest discover -s tests
+
+Tes memakai Discord tiruan, jadi tidak butuh token.

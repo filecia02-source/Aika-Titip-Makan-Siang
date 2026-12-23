@@ -1,0 +1,11 @@
+# Rahasia
+.env
+.env.*
+!.env.example
+
+# Data pribadi: titipan, rekening, QRIS (termasuk data-tes dan cadangan)
+/data*/
+*.db
+*.db-*
+
+__pycache__/

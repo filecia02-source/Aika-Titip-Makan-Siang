@@ -1,0 +1,124 @@
+{
+  "_catatan": "Daftar lauk per menu untuk halaman web. Harga = perkiraan harga warung di Jakarta, boleh diubah. Menu yang tidak ada di sini cukup diisi teks bebas.",
+  "Warteg": {
+    "Nasi": [
+      ["Nasi putih", 5000],
+      ["Nasi setengah", 3000],
+      ["Nasi merah", 6000],
+      ["Lontong", 4000]
+    ],
+    "Ayam": [
+      ["Ayam goreng", 12000],
+      ["Ayam bakar", 13000],
+      ["Ayam balado", 12000],
+      ["Ayam semur kecap", 12000],
+      ["Ayam opor", 12000],
+      ["Ayam goreng tepung", 12000],
+      ["Sayap ayam goreng", 8000],
+      ["Ati ampela", 6000]
+    ],
+    "Ikan & Seafood": [
+      ["Ikan tongkol balado", 8000],
+      ["Ikan kembung goreng", 9000],
+      ["Ikan bandeng goreng", 10000],
+      ["Lele goreng", 10000],
+      ["Ikan pindang", 8000],
+      ["Ikan asin", 4000],
+      ["Teri kacang", 4000],
+      ["Cumi balado", 12000],
+      ["Udang balado", 12000]
+    ],
+    "Daging": [
+      ["Rendang", 15000],
+      ["Semur daging", 15000],
+      ["Empal goreng", 14000],
+      ["Paru goreng", 10000],
+      ["Kikil cabai", 10000],
+      ["Babat", 10000]
+    ],
+    "Telur": [
+      ["Telur dadar", 5000],
+      ["Telur ceplok", 5000],
+      ["Telur balado", 5000],
+      ["Telur semur", 5000],
+      ["Telur puyuh balado", 4000]
+    ],
+    "Tahu, Tempe & Gorengan": [
+      ["Tempe orek", 3000],
+      ["Tempe goreng", 2000],
+      ["Tahu goreng", 2000],
+      ["Tahu semur", 3000],
+      ["Tempe mendoan", 2000],
+      ["Tahu isi", 2500],
+      ["Bakwan", 2000],
+      ["Perkedel kentang", 3000],
+      ["Sambal goreng kentang", 4000]
+    ],
+    "Sayur": [
+      ["Sayur asem", 3000],
+      ["Sayur sop", 3000],
+      ["Sayur lodeh", 3000],
+      ["Sayur bayam", 3000],
+      ["Tumis kangkung", 4000],
+      ["Capcay", 5000],
+      ["Terong balado", 4000],
+      ["Tumis buncis", 4000],
+      ["Oseng kacang panjang", 4000],
+      ["Tumis labu siam", 3000],
+      ["Daun singkong", 3000],
+      ["Tumis pare", 4000],
+      ["Tumis toge", 3000],
+      ["Jengkol balado", 8000],
+      ["Mie goreng", 4000],
+      ["Bihun goreng", 4000]
+    ],
+    "Tambahan": [
+      ["Sambal", 0],
+      ["Kuah sayur", 0],
+      ["Kerupuk", 1000],
+      ["Kerupuk kulit", 2000]
+    ],
+    "Minuman": [
+      ["Es teh manis", 4000],
+      ["Teh tawar hangat", 2000],
+      ["Es jeruk", 5000],
+      ["Air mineral", 4000],
+      ["Kopi hitam", 4000]
+    ]
+  },
+  "Nasi Padang": {
+    "Nasi": [
+      ["Nasi putih", 6000],
+      ["Nasi setengah", 4000]
+    ],
+    "Lauk": [
+      ["Rendang", 18000],
+      ["Ayam pop", 16000],
+      ["Ayam bakar", 16000],
+      ["Ayam gulai", 16000],
+      ["Ayam balado", 16000],
+      ["Gulai tunjang (kikil)", 15000],
+      ["Gulai otak", 15000],
+      ["Dendeng balado", 18000],
+      ["Gulai ikan kakap", 18000],
+      ["Ikan bakar", 17000],
+      ["Telur dadar padang", 7000],
+      ["Telur balado", 6000],
+      ["Perkedel", 4000],
+      ["Paru goreng", 12000],
+      ["Udang balado", 15000]
+    ],
+    "Sayur & Tambahan": [
+      ["Daun singkong", 0],
+      ["Gulai nangka", 0],
+      ["Sambal ijo", 0],
+      ["Sambal merah", 0],
+      ["Kerupuk kulit", 3000]
+    ],
+    "Minuman": [
+      ["Es teh manis", 5000],
+      ["Es jeruk", 6000],
+      ["Air mineral", 4000]
+    ]
+  }
+}

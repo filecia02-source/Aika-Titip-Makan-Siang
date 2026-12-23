@@ -1,0 +1,469 @@
+"""
+Penyimpanan data (SQLite). Setiap perubahan yang menyangkut uang dilakukan dalam satu transaksi,
+jadi klik dobel atau bot mati di tengah jalan tidak membuat data setengah jadi.
+
+Satu hari bisa punya beberapa pembeli. Tiap pesanan dipegang satu pembeli (pesanan.pembeli_id), dan tiap
+pembeli menagih pesanan yang dia pegang sendiri. Selama titipan masih buka, pembagiannya mengikuti tabel
+`klaim` (pembeli X mengambil menu Y, atau '*' = semua sisanya).
+
+Status pesanan: 'belum' -> 'menunggu' (bukti dikirim, tunggu pembeli) -> 'lunas'
+"""
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+SKEMA = """
+CREATE TABLE IF NOT EXISTS orang(
+  user_id INTEGER PRIMARY KEY, nama TEXT NOT NULL, bank TEXT, nomor TEXT, pemilik TEXT);
+CREATE TABLE IF NOT EXISTS qris(user_id INTEGER PRIMARY KEY, tipe TEXT NOT NULL, isi BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS hari(
+  tgl TEXT PRIMARY KEY, buka INTEGER NOT NULL DEFAULT 1, manual INTEGER NOT NULL DEFAULT 0,
+  channel_id INTEGER, message_id INTEGER, rekap_terkirim INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS pembeli(
+  tgl TEXT NOT NULL REFERENCES hari(tgl), user_id INTEGER NOT NULL, cara TEXT NOT NULL DEFAULT 'jalan',
+  kartu_channel_id INTEGER, kartu_message_id INTEGER, PRIMARY KEY(tgl, user_id));
+CREATE TABLE IF NOT EXISTS klaim(
+  tgl TEXT NOT NULL, menu TEXT NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(tgl, menu),
+  FOREIGN KEY(tgl, user_id) REFERENCES pembeli(tgl, user_id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS pesanan(
+  id INTEGER PRIMARY KEY, tgl TEXT NOT NULL REFERENCES hari(tgl), user_id INTEGER NOT NULL,
+  menu TEXT NOT NULL, item TEXT NOT NULL DEFAULT '[]', detail TEXT NOT NULL DEFAULT '',
+  resto TEXT NOT NULL DEFAULT '', catatan TEXT NOT NULL DEFAULT '', waktu TEXT NOT NULL,
+  harga INTEGER, status TEXT NOT NULL DEFAULT 'belum', dm_channel_id INTEGER, dm_message_id INTEGER,
+  pembeli_id INTEGER, ditagih INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(tgl, user_id));
+CREATE TABLE IF NOT EXISTS bayar(
+  id INTEGER PRIMARY KEY, pembayar_id INTEGER NOT NULL, pembeli_id INTEGER NOT NULL, cara TEXT NOT NULL,
+  total INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'menunggu', waktu TEXT NOT NULL,
+  terkirim INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS bayar_pesanan(
+  bayar_id INTEGER NOT NULL REFERENCES bayar(id), pesanan_id INTEGER NOT NULL REFERENCES pesanan(id),
+  PRIMARY KEY(bayar_id, pesanan_id));
+CREATE TABLE IF NOT EXISTS libur(tgl TEXT PRIMARY KEY, ket TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tanda(kunci TEXT PRIMARY KEY);
+"""
+
+PESANAN = """SELECT p.*, COALESCE(o.nama, '?') AS nama FROM pesanan p LEFT JOIN orang o USING(user_id) """
+# Utang: sudah ditagih, belum lunas, dan bukan pesanan si pembeli sendiri.
+UTANG = PESANAN + "WHERE p.ditagih=1 AND p.status!='lunas' AND p.user_id!=p.pembeli_id "
+SISA = "*"  # klaim untuk semua menu yang tidak diambil pembeli lain
+VERSI = 2
+
+# Versi 1 hanya mengenal satu pembeli per hari, dicatat di tabel hari.
+DARI_VERSI_1 = """
+ALTER TABLE pesanan ADD COLUMN pembeli_id INTEGER;
+ALTER TABLE pesanan ADD COLUMN ditagih INTEGER NOT NULL DEFAULT 0;
+INSERT INTO pembeli(tgl,user_id,cara,kartu_channel_id,kartu_message_id)
+  SELECT tgl, pembeli_id, COALESCE(cara,'jalan'), kartu_channel_id, kartu_message_id FROM hari WHERE pembeli_id IS NOT NULL;
+INSERT INTO klaim(tgl,menu,user_id) SELECT tgl, '*', pembeli_id FROM hari WHERE pembeli_id IS NOT NULL;
+UPDATE pesanan SET pembeli_id=(SELECT pembeli_id FROM hari h WHERE h.tgl=pesanan.tgl),
+  ditagih=(SELECT ditagih FROM hari h WHERE h.tgl=pesanan.tgl);
+ALTER TABLE hari DROP COLUMN pembeli_id;
+ALTER TABLE hari DROP COLUMN cara;
+ALTER TABLE hari DROP COLUMN ditagih;
+ALTER TABLE hari DROP COLUMN kartu_channel_id;
+ALTER TABLE hari DROP COLUMN kartu_message_id;
+"""
+
+
+def _pesanan(baris) -> dict:
+    d = dict(baris)
+    d["item"] = json.loads(d["item"])
+    return d
+
+
+class Database:
+    def __init__(self, berkas: Path | str):
+        self.berkas = Path(berkas)
+        self.berkas.parent.mkdir(parents=True, exist_ok=True)
+        self.kon = sqlite3.connect(self.berkas, isolation_level=None)
+        self.kon.row_factory = sqlite3.Row
+        try:
+            self.kon.execute("PRAGMA busy_timeout=5000")
+            if self.kon.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("quick_check gagal")
+            self.kon.execute("PRAGMA journal_mode=WAL")
+            self.kon.execute("PRAGMA foreign_keys=ON")
+            self._siapkan()
+        except sqlite3.DatabaseError as e:
+            self.kon.close()
+            # Jangan pernah mulai dari kosong: itu yang bikin data lama tertimpa.
+            raise SystemExit(f"Database rusak ({e}): {self.berkas}\n"
+                             f"Salin file terbaru dari folder {self.berkas.parent / 'cadangan'} untuk menggantikannya."
+                             ) from None
+
+    def _siapkan(self):
+        """Buat tabel, dan naikkan data versi lama. Data lama disalin dulu ke folder cadangan."""
+        lama = self.kon.execute("SELECT 1 FROM sqlite_master WHERE name='hari'").fetchone()
+        versi = self.kon.execute("PRAGMA user_version").fetchone()[0] or (1 if lama else VERSI)
+        if versi > VERSI:
+            raise SystemExit(f"Data di {self.berkas} dibuat bot versi lebih baru. Pakai bot versi terbaru.")
+        if versi < VERSI:
+            self.cadangkan(self.berkas.parent / "cadangan" / f"sebelum-versi-{VERSI}-{datetime.now():%Y%m%d-%H%M%S}.db")
+        with self.transaksi() as k:
+            for perintah in SKEMA.split(";") + (DARI_VERSI_1.split(";") if versi < 2 else []):
+                if perintah.strip():
+                    k.execute(perintah)
+            k.execute(f"PRAGMA user_version={VERSI}")
+
+    def tutup(self):
+        self.kon.close()
+
+    @contextmanager
+    def transaksi(self):
+        self.kon.execute("BEGIN IMMEDIATE")
+        try:
+            yield self.kon
+        except BaseException:
+            self.kon.execute("ROLLBACK")
+            raise
+        self.kon.execute("COMMIT")
+
+    def _satu(self, sql, *arg) -> dict | None:
+        b = self.kon.execute(sql, arg).fetchone()
+        return dict(b) if b else None
+
+    def _ubah(self, sql, *arg) -> bool:
+        return self.kon.execute(sql, arg).rowcount > 0
+
+    # ---------- orang ----------
+    def catat_nama(self, uid: int, nama: str):
+        self.kon.execute("INSERT INTO orang(user_id, nama) VALUES(?,?) "
+                         "ON CONFLICT(user_id) DO UPDATE SET nama=excluded.nama", (uid, nama[:60]))
+
+    def orang(self, uid: int | None) -> dict | None:
+        """Data orang + 'qris': 1 kalau dia sudah memasang QRIS."""
+        return self._satu("SELECT o.*, EXISTS(SELECT 1 FROM qris q WHERE q.user_id=o.user_id) AS qris "
+                          "FROM orang o WHERE user_id=?", uid) if uid else None
+
+    def qris(self, uid: int) -> tuple[str, bytes] | None:
+        b = self.kon.execute("SELECT tipe, isi FROM qris WHERE user_id=?", (uid,)).fetchone()
+        return (b["tipe"], b["isi"]) if b else None
+
+    def simpan_qris(self, uid: int, tipe: str, isi: bytes):
+        self.kon.execute("INSERT OR REPLACE INTO qris VALUES(?,?,?)", (uid, tipe, isi))
+
+    def hapus_qris(self, uid: int) -> bool:
+        return self._ubah("DELETE FROM qris WHERE user_id=?", uid)
+
+    def simpan_rekening(self, uid: int, bank: str | None, nomor: str | None, pemilik: str | None):
+        self.kon.execute("UPDATE orang SET bank=?, nomor=?, pemilik=? WHERE user_id=?",
+                         (bank or None, nomor or None, pemilik or None, uid))
+
+    # ---------- hari ----------
+    def hari(self, tgl: str) -> dict | None:
+        return self._satu("SELECT * FROM hari WHERE tgl=?", tgl)
+
+    def buka_hari(self, tgl: str, manual: bool) -> bool:
+        """Buka (atau buka lagi) titipan. False kalau sudah ada yang ditagih."""
+        with self.transaksi() as k:
+            if k.execute("SELECT 1 FROM pesanan WHERE tgl=? AND ditagih=1", (tgl,)).fetchone():
+                return False
+            k.execute("INSERT OR IGNORE INTO hari(tgl) VALUES(?)", (tgl,))
+            k.execute("UPDATE hari SET buka=1, manual=?, rekap_terkirim=0 WHERE tgl=?", (int(manual), tgl))
+            k.execute("DELETE FROM tanda WHERE kunci LIKE ?", (f"rekap:{tgl}:%",))
+        return True
+
+    def tutup_hari(self, tgl: str) -> bool:
+        return self._ubah("UPDATE hari SET buka=0 WHERE tgl=? AND buka=1", tgl)
+
+    def simpan_pesan_harian(self, tgl: str, channel_id: int, message_id: int):
+        self.kon.execute("UPDATE hari SET channel_id=?, message_id=? WHERE tgl=?", (channel_id, message_id, tgl))
+
+    def simpan_kartu(self, tgl: str, pembeli: int, channel_id: int, message_id: int):
+        self.kon.execute("UPDATE pembeli SET kartu_channel_id=?, kartu_message_id=? WHERE tgl=? AND user_id=?",
+                         (channel_id, message_id, tgl, pembeli))
+
+    def tandai_rekap(self, tgl: str):
+        self.kon.execute("UPDATE hari SET rekap_terkirim=1 WHERE tgl=?", (tgl,))
+
+    # ---------- pembeli ----------
+    def semua_pembeli(self, tgl: str) -> list[dict]:
+        """Semua pembeli hari itu + menu yang mereka klaim."""
+        klaim = self.klaim(tgl)
+        return [{**dict(b), "klaim": [m for m, u in klaim.items() if u == b["user_id"]]} for b in self.kon.execute(
+            "SELECT b.*, COALESCE(o.nama,'?') AS nama FROM pembeli b LEFT JOIN orang o USING(user_id) "
+            "WHERE tgl=? ORDER BY b.rowid", (tgl,))]
+
+    def pembeli(self, tgl: str, uid: int) -> dict | None:
+        return next((b for b in self.semua_pembeli(tgl) if b["user_id"] == uid), None)
+
+    def klaim(self, tgl: str) -> dict[str, int]:
+        return {b["menu"]: b["user_id"] for b in self.kon.execute(
+            "SELECT menu, user_id FROM klaim WHERE tgl=? ORDER BY rowid", (tgl,))}
+
+    @staticmethod
+    def _bagi(klaim: dict[str, int], menu: str) -> int | None:
+        return klaim.get(menu) or klaim.get(SISA)
+
+    def _bagi_ulang(self, k, tgl: str, uid: int):
+        """Klaim uid berubah. Titipan yang sudah dipegang orang lain hanya pindah kalau menunya diklaim khusus."""
+        klaim = self.klaim(tgl)
+        for p in k.execute("SELECT id, menu, pembeli_id FROM pesanan WHERE tgl=? AND ditagih=0", (tgl,)).fetchall():
+            tetap = p["pembeli_id"] if p["pembeli_id"] != uid else None
+            baru = klaim.get(p["menu"]) or tetap or klaim.get(SISA)
+            if baru != p["pembeli_id"]:
+                k.execute("UPDATE pesanan SET pembeli_id=?, harga=NULL WHERE id=?", (baru, p["id"]))
+
+    def ambil_menu(self, tgl: str, uid: int, menu: list[str]) -> list[str]:
+        """
+        Jadi pembeli untuk menu-menu ini. Return menu yang gagal karena keduluan orang lain.
+        Masih buka: pilihan ini menggantikan pilihan lamanya, dan titipan yang masuk belakangan ikut.
+        Sudah tutup: hanya mengambil titipan yang belum ada pembelinya, tidak merebut milik orang lain.
+        """
+        keduluan = []
+        with self.transaksi() as k:
+            h = k.execute("SELECT * FROM hari WHERE tgl=?", (tgl,)).fetchone()
+            if not h:
+                return menu
+            k.execute("INSERT OR IGNORE INTO pembeli(tgl,user_id) VALUES(?,?)", (tgl, uid))
+            if h["buka"]:
+                k.execute("DELETE FROM klaim WHERE tgl=? AND user_id=?", (tgl, uid))
+            for m in menu:
+                if h["buka"]:
+                    if not k.execute("INSERT OR IGNORE INTO klaim VALUES(?,?,?)", (tgl, m, uid)).rowcount:
+                        keduluan.append(m)
+                elif not k.execute("UPDATE pesanan SET pembeli_id=? WHERE tgl=? AND pembeli_id IS NULL AND (menu=? OR ?)",
+                                   (uid, tgl, m, int(m == SISA))).rowcount:
+                    keduluan.append(m)
+            if h["buka"]:
+                self._bagi_ulang(k, tgl, uid)
+            self._buang_kosong(k, tgl, uid)
+        return keduluan
+
+    def ambil_orang(self, tgl: str, uid: int, orang: list[int]) -> list[int]:
+        """Setelah tutup: ambil titipan orang-orang tertentu yang belum ada pembelinya. Return yang berhasil."""
+        with self.transaksi() as k:
+            if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=0", (tgl,)).fetchone():
+                return []
+            k.execute("INSERT OR IGNORE INTO pembeli(tgl,user_id) VALUES(?,?)", (tgl, uid))
+            dapat = [u for u in orang if k.execute(
+                "UPDATE pesanan SET pembeli_id=? WHERE tgl=? AND user_id=? AND pembeli_id IS NULL", (uid, tgl, u)).rowcount]
+            self._buang_kosong(k, tgl, uid)
+        return dapat
+
+    def _buang_kosong(self, k, tgl: str, uid: int):
+        """Hapus dari daftar pembeli kalau tidak memegang apa-apa."""
+        k.execute("DELETE FROM pembeli WHERE tgl=?1 AND user_id=?2 AND kartu_message_id IS NULL "
+                  "AND NOT EXISTS(SELECT 1 FROM klaim WHERE tgl=?1 AND user_id=?2) "
+                  "AND NOT EXISTS(SELECT 1 FROM pesanan WHERE tgl=?1 AND pembeli_id=?2)", (tgl, uid))
+
+    def lepas(self, tgl: str, uid: int, orang: list[int] | None = None) -> list[int]:
+        """
+        Lepas titipan supaya bisa diambil pembeli lain. orang=None: batal jadi pembeli sama sekali.
+        Yang sudah ditagih tidak bisa dilepas. Return orang yang titipannya dilepas.
+        """
+        with self.transaksi() as k:
+            milik = [b[0] for b in k.execute("SELECT user_id FROM pesanan WHERE tgl=? AND pembeli_id=? AND ditagih=0 ORDER BY id",
+                                             (tgl, uid)) if orang is None or b[0] in orang]
+            for u in milik:  # harga ikut dikosongkan: pembeli berikutnya bisa beli di tempat lain
+                k.execute("UPDATE pesanan SET pembeli_id=NULL, harga=NULL WHERE tgl=? AND user_id=?", (tgl, u))
+            if orang is None:
+                k.execute("DELETE FROM klaim WHERE tgl=? AND user_id=?", (tgl, uid))
+                if k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
+                    self._bagi_ulang(k, tgl, uid)
+            self._buang_kosong(k, tgl, uid)
+        return milik
+
+    def atur_cara(self, tgl: str, uid: int, cara: str) -> bool:
+        return self._ubah("UPDATE pembeli SET cara=? WHERE tgl=? AND user_id=?", cara, tgl, uid)
+
+    # ---------- jadwal ----------
+    def hari_terbuka(self) -> list[dict]:
+        return [dict(b) for b in self.kon.execute("SELECT * FROM hari WHERE buka=1 ORDER BY tgl")]
+
+    def rekap_tertunda(self) -> list[str]:
+        return [b[0] for b in self.kon.execute(
+            "SELECT tgl FROM hari WHERE buka=0 AND rekap_terkirim=0 ORDER BY tgl")]
+
+    def kartu_tertunda(self) -> list[tuple[str, int]]:
+        return [(b[0], b[1]) for b in self.kon.execute(
+            "SELECT tgl, user_id FROM pembeli b WHERE kartu_message_id IS NULL AND EXISTS("
+            "SELECT 1 FROM pesanan p WHERE p.tgl=b.tgl AND p.pembeli_id=b.user_id AND p.ditagih=1) ORDER BY tgl")]
+
+    # ---------- pesanan ----------
+    def pesanan_hari(self, tgl: str, pembeli: int | None = None) -> list[dict]:
+        """Semua pesanan hari itu, atau hanya yang dipegang satu pembeli."""
+        return [_pesanan(b) for b in self.kon.execute(
+            PESANAN + "WHERE p.tgl=?1 AND (?2 IS NULL OR p.pembeli_id=?2) ORDER BY p.id", (tgl, pembeli))]
+
+    def pesanan(self, tgl: str, uid: int) -> dict | None:
+        b = self.kon.execute(PESANAN + "WHERE p.tgl=? AND p.user_id=?", (tgl, uid)).fetchone()
+        return _pesanan(b) if b else None
+
+    def simpan_pesanan(self, tgl: str, uid: int, isi: dict, waktu: str) -> bool:
+        """Simpan/ganti pesanan. False kalau titipan sudah ditutup."""
+        with self.transaksi() as k:
+            if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
+                return False
+            lama = k.execute("SELECT menu, pembeli_id FROM pesanan WHERE tgl=? AND user_id=?", (tgl, uid)).fetchone()
+            pembeli = (lama["pembeli_id"] if lama and lama["menu"] == isi["menu"] else None) \
+                or self._bagi(self.klaim(tgl), isi["menu"])
+            k.execute("""INSERT INTO pesanan(tgl,user_id,menu,item,detail,resto,catatan,waktu,pembeli_id)
+                VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(tgl,user_id) DO UPDATE SET menu=excluded.menu, item=excluded.item, detail=excluded.detail,
+                resto=excluded.resto, catatan=excluded.catatan, waktu=excluded.waktu, pembeli_id=excluded.pembeli_id,
+                harga=NULL""",
+                      (tgl, uid, isi["menu"], json.dumps(isi.get("item") or [], ensure_ascii=False),
+                       isi.get("detail", ""), isi.get("resto", ""), isi.get("catatan", ""), waktu, pembeli))
+        return True
+
+    def hapus_pesanan(self, tgl: str, uid: int) -> bool:
+        return self._ubah("DELETE FROM pesanan WHERE tgl=? AND user_id=? "
+                          "AND EXISTS(SELECT 1 FROM hari WHERE tgl=? AND buka=1)", tgl, uid, tgl)
+
+    def simpan_dm(self, pesanan_id: int, channel_id: int, message_id: int):
+        self.kon.execute("UPDATE pesanan SET dm_channel_id=?, dm_message_id=? WHERE id=?",
+                         (channel_id, message_id, pesanan_id))
+
+    # ---------- tagihan ----------
+    def isi_harga(self, tgl: str, pembeli: int, harga: dict[int, int]) -> tuple[list[int], list[int]]:
+        """{user_id: harga} untuk titipan yang dipegang pembeli ini. Return (yang berubah, yang ditolak karena sudah dibayar)."""
+        berubah, ditolak = [], []
+        with self.transaksi() as k:
+            for uid, nilai in harga.items():
+                p = k.execute("SELECT * FROM pesanan WHERE tgl=? AND user_id=? AND pembeli_id=?", (tgl, uid, pembeli)).fetchone()
+                if not p or p["harga"] == nilai:
+                    continue
+                # Pesanan pembeli sendiri dan yang gratis lunas tanpa ada uang pindah, jadi tetap boleh dibetulkan.
+                if p["status"] != "belum" and uid != pembeli and p["harga"] != 0:
+                    ditolak.append(uid)
+                    continue
+                status = "lunas" if p["ditagih"] and (nilai == 0 or uid == pembeli) else "belum"
+                k.execute("UPDATE pesanan SET harga=?, status=? WHERE id=?", (nilai, status, p["id"]))
+                berubah.append(uid)
+        return berubah, ditolak
+
+    def kirim_tagihan(self, tgl: str, pembeli: int) -> tuple[str, list[int]]:
+        """Tagih semua titipan yang dipegang pembeli ini dan belum ditagih. ('ok'|'buka'|'sudah'|'harga', [user_id])"""
+        with self.transaksi() as k:
+            if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=0", (tgl,)).fetchone():
+                return "buka", []
+            baru = k.execute("SELECT * FROM pesanan WHERE tgl=? AND pembeli_id=? AND ditagih=0 ORDER BY id", (tgl, pembeli)).fetchall()
+            if not baru:
+                return "sudah", []
+            if any(p["harga"] is None for p in baru):
+                return "harga", []
+            for p in baru:
+                lunas = p["harga"] == 0 or p["user_id"] == pembeli
+                k.execute("UPDATE pesanan SET ditagih=1, status=? WHERE id=?", ("lunas" if lunas else "belum", p["id"]))
+        return "ok", [p["user_id"] for p in baru]
+
+    def utang(self, uid: int) -> list[dict]:
+        return [_pesanan(b) for b in self.kon.execute(UTANG + "AND p.user_id=? ORDER BY p.tgl", (uid,))]
+
+    def piutang(self, uid: int) -> list[dict]:
+        return [_pesanan(b) for b in self.kon.execute(UTANG + "AND p.pembeli_id=? ORDER BY p.tgl, p.id", (uid,))]
+
+    def semua_utang(self) -> list[dict]:
+        return [_pesanan(b) for b in self.kon.execute(UTANG + "ORDER BY p.tgl, p.id")]
+
+    def tandai_lunas(self, tgl: str, pembeli: int, uids: list[int]) -> list[int]:
+        """Pembeli menandai lunas sendiri (mis. sudah dibayar langsung)."""
+        with self.transaksi() as k:
+            return [u for u in uids if k.execute(
+                "UPDATE pesanan SET status='lunas' WHERE tgl=? AND user_id=? AND pembeli_id=? AND ditagih=1 AND status!='lunas'",
+                (tgl, u, pembeli)).rowcount]
+
+    # ---------- pembayaran ----------
+    def ajukan_bayar(self, pembayar: int, pembeli: int, tanggal: list[str] | None, cara: str, waktu: str) -> dict | None:
+        """Kunci tagihan yang masih 'belum' jadi 'menunggu'. None kalau tidak ada yang bisa dibayar."""
+        with self.transaksi() as k:
+            baris = [b for b in k.execute(UTANG + "AND p.user_id=? AND p.pembeli_id=? AND p.status='belum'",
+                                          (pembayar, pembeli)) if tanggal is None or b["tgl"] in tanggal]
+            if not baris:
+                return None
+            total = sum(b["harga"] for b in baris)
+            bid = k.execute("INSERT INTO bayar(pembayar_id,pembeli_id,cara,total,waktu) VALUES(?,?,?,?,?)",
+                            (pembayar, pembeli, cara, total, waktu)).lastrowid
+            for b in baris:
+                k.execute("INSERT INTO bayar_pesanan VALUES(?,?)", (bid, b["id"]))
+                k.execute("UPDATE pesanan SET status='menunggu' WHERE id=?", (b["id"],))
+        return self.bayar(bid)
+
+    def bayar(self, bid: int) -> dict | None:
+        b = self._satu("SELECT * FROM bayar WHERE id=?", bid)
+        if b:
+            b["pesanan"] = [_pesanan(p) for p in self.kon.execute(
+                PESANAN + "JOIN bayar_pesanan bp ON bp.pesanan_id=p.id WHERE bp.bayar_id=? ORDER BY p.tgl", (bid,))]
+        return b
+
+    def bayar_terkirim(self, bid: int):
+        self.kon.execute("UPDATE bayar SET terkirim=1 WHERE id=?", (bid,))
+
+    def bayar_menunggu(self) -> list[dict]:
+        ids = [b[0] for b in self.kon.execute("SELECT id FROM bayar WHERE status='menunggu' AND terkirim=1 ORDER BY id")]
+        # Yang semua tagihannya sudah ditandai lunas manual tidak perlu diputuskan lagi.
+        return [b for b in map(self.bayar, ids) if any(p["status"] == "menunggu" for p in b["pesanan"])]
+
+    def _putus(self, k, bid: int, status: str):
+        k.execute("UPDATE bayar SET status=? WHERE id=?", (status, bid))
+        k.execute("UPDATE pesanan SET status=? WHERE status='menunggu' AND id IN "
+                  "(SELECT pesanan_id FROM bayar_pesanan WHERE bayar_id=?)",
+                  ("lunas" if status == "terima" else "belum", bid))
+
+    def putuskan_bayar(self, bid: int, pembeli: int, terima: bool) -> str:
+        """'ok' | 'hilang' | 'bukan' | 'sudah'"""
+        with self.transaksi() as k:
+            b = k.execute("SELECT * FROM bayar WHERE id=?", (bid,)).fetchone()
+            if not b:
+                return "hilang"
+            if b["pembeli_id"] != pembeli:
+                return "bukan"
+            if b["status"] != "menunggu":
+                return "sudah"
+            self._putus(k, bid, "terima" if terima else "tolak")
+        return "ok"
+
+    def batalkan_bayar(self, bid: int):
+        """Bukti gagal sampai ke pembeli: kembalikan tagihannya jadi belum bayar."""
+        with self.transaksi() as k:
+            if k.execute("SELECT 1 FROM bayar WHERE id=? AND status='menunggu'", (bid,)).fetchone():
+                self._putus(k, bid, "batal")
+
+    def bereskan_bayar_gantung(self) -> int:
+        """Saat bot nyala: pembayaran yang terpotong sebelum sampai ke pembeli dikembalikan."""
+        ids = [b[0] for b in self.kon.execute("SELECT id FROM bayar WHERE status='menunggu' AND terkirim=0")]
+        for bid in ids:
+            self.batalkan_bayar(bid)
+        return len(ids)
+
+    # ---------- libur, tanda, rekap bulanan, cadangan ----------
+    def libur(self) -> dict[str, str]:
+        return {b["tgl"]: b["ket"] for b in self.kon.execute("SELECT * FROM libur ORDER BY tgl")}
+
+    def tambah_libur(self, tgl: str, ket: str):
+        self.kon.execute("INSERT OR REPLACE INTO libur VALUES(?,?)", (tgl, ket))
+
+    def hapus_libur(self, tgl: str) -> bool:
+        return self._ubah("DELETE FROM libur WHERE tgl=?", tgl)
+
+    def ada_tanda(self, kunci: str) -> bool:
+        return self._satu("SELECT 1 AS x FROM tanda WHERE kunci=?", kunci) is not None
+
+    def pasang_tanda(self, kunci: str) -> bool:
+        """True kalau baru dipasang, False kalau sudah ada."""
+        return self._ubah("INSERT OR IGNORE INTO tanda VALUES(?)", kunci)
+
+    def hapus_tanda(self, kunci: str):
+        self.kon.execute("DELETE FROM tanda WHERE kunci=?", (kunci,))
+
+    def rekap_bulan(self, bulan: str) -> dict:
+        """bulan = '2026-12'"""
+        baris = [dict(b) for b in self.kon.execute(
+            "SELECT menu, harga, status, tgl, ditagih, pembeli_id FROM pesanan WHERE substr(tgl,1,7)=?", (bulan,))]
+        return {"baris": baris, "hari": len({b["tgl"] for b in baris})}
+
+    def cadangkan(self, tujuan: Path):
+        tujuan.parent.mkdir(parents=True, exist_ok=True)
+        sementara = tujuan.with_suffix(".tmp")
+        sementara.unlink(missing_ok=True)
+        salinan = sqlite3.connect(sementara)
+        try:
+            self.kon.backup(salinan)
+        finally:
+            salinan.close()
+        sementara.replace(tujuan)
