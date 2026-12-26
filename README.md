@@ -194,21 +194,23 @@ Hanya ada kalau `MODE_TES=true`. Menghapus titipan dan tagihan hari ini, setelah
 
 ## Halaman web (masih mentah)
 
-> **Masih mentah.** Hanya bisa dibuka dari WiFi yang sama dengan PC yang menjalankan Aika, belum dites di HP asli, dan tampilannya masih bisa berubah. Bayarnya tetap lewat Discord.
+> **Masih mentah.** Foto di bawah ini desain barunya, belum dipasang. Yang terbuka dari bot sekarang masih tampilan lama. Hanya bisa dibuka dari WiFi yang sama dengan PC yang menjalankan Aika, dan belum dites di HP asli. Bayarnya tetap lewat Discord.
 
 Buka dari **Nitip / Ubah**, pilih tempat, lalu **Buka menu lengkap**, atau dari **Tagihanku** lalu **Lihat di web**. Linknya khusus untuk satu orang dan ganti tiap hari.
 
-Pilih tempat, pilih lauk, simpan:
+Menu utama:
 
-<img src="docs/gambar/web-hp.png" width="1242" alt="Halaman web, hp">
+<img src="docs/preview-web/foto/revival-utama-pc.webp" width="900" alt="Menu utama di laptop">
 
-Di laptop:
+Pilih tempat, pilih menu, simpan:
 
-<img src="docs/gambar/web-laptop.png" width="1316" alt="Halaman web, laptop">
+<img src="docs/preview-web/foto/revival-tempat-hp.webp" width="270" alt="Pilih tempat di HP"> <img src="docs/preview-web/foto/revival-menu-hp.webp" width="270" alt="Pilih menu di HP"> <img src="docs/preview-web/foto/revival-pesanan-hp.webp" width="270" alt="Pesanan masuk di HP">
 
 Setelah ditagih:
 
-<img src="docs/gambar/web-tagihan.png" width="1316" alt="Halaman web, tagihan">
+<img src="docs/preview-web/foto/revival-tagihan-pc.webp" width="900" alt="Tagihan di laptop">
+
+Semua layar untuk PC dan HP ada di [docs/preview-web](docs/preview-web).
 
 ## Pasang di PC
 
