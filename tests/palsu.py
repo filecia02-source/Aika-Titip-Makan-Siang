@@ -22,6 +22,30 @@ def galat(kelas=discord.Forbidden, status=403):
     return kelas(types.SimpleNamespace(status=status, reason="tes"), "ditolak (tes)")
 
 
+def semua_komponen(isi: dict) -> list[dict]:
+    """Semua komponen satu pesan, termasuk yang bersarang di kartu."""
+    def telusuri(daftar):
+        for k in daftar:
+            yield k
+            yield from telusuri(k.get("components", []) + [k[x] for x in ("accessory", "component") if x in k])
+    return list(telusuri(isi["view"].to_components())) if isi.get("view") else []
+
+
+def teks_kartu(isi: dict) -> str:
+    return "\n".join(k["content"] for k in semua_komponen(isi) if k["type"] == 10)
+
+
+def kolom_form(form) -> list:
+    """Kolom isian di popup, tanpa teks dan labelnya."""
+    return [getattr(x, "component", x) for x in form.children if not isinstance(x, discord.ui.TextDisplay)]
+
+
+def periksa_pilihan(k: dict):
+    assert 1 <= len(k["options"]) <= 25
+    assert all(len(o["label"]) <= 100 and len(o["value"]) <= 100 for o in k["options"])
+    assert len({o["value"] for o in k["options"]}) == len(k["options"]), "pilihan dobel"
+
+
 def periksa(isi: dict):
     teks, embed, view = isi.get("content") or "", isi.get("embed"), isi.get("view")
     assert len(teks) <= 2000, f"pesan {len(teks)} huruf"
@@ -31,21 +55,27 @@ def periksa(isi: dict):
         assert all(f.name and f.value and len(f.value) <= 1024 for f in embed.fields)
     assert len(isi.get("files") or []) <= 10
     if view:
-        baris = view.to_components()
-        assert 1 <= len(baris) <= 5
-        for k in [k for b in baris for k in b["components"]]:
+        semua = semua_komponen(isi)
+        if view.has_components_v2():
+            assert not teks and not embed, "kartu tidak boleh punya content atau embed"
+            assert len(semua) <= 40, f"{len(semua)} komponen"
+            assert len(teks_kartu(isi)) <= 4000, f"kartu {len(teks_kartu(isi))} huruf"
+            berkas = {f"attachment://{f.filename}" for f in isi.get("files") or isi.get("attachments") or []}
+            assert {x["media"]["url"] for k in semua if k["type"] == 12 for x in k["items"]} == berkas, "gambar tidak ikut dikirim"
+        else:
+            assert 1 <= len(view.to_components()) <= 5
+        cid = [k["custom_id"] for k in semua if "custom_id" in k]
+        assert len(set(cid)) == len(cid), "custom_id dobel"
+        for k in semua:
             assert len(k.get("custom_id", "")) <= 100
             assert len(k.get("label") or "") <= 80
             if k["type"] == 3:
-                assert 1 <= len(k["options"]) <= 25
-                assert all(len(o["label"]) <= 100 and len(o["value"]) <= 100 for o in k["options"])
-                assert len({o["value"] for o in k["options"]}) == len(k["options"]), "pilihan dobel"
+                periksa_pilihan(k)
 
 
 def tombol_di(isi: dict) -> dict[str, str]:
     """{label: custom_id} yang masih bisa diklik"""
-    v = isi.get("view")
-    return {k["label"]: k["custom_id"] for b in (v.to_components() if v else []) for k in b["components"]
+    return {k["label"]: k["custom_id"] for k in semua_komponen(isi)
             if k["type"] == 2 and "custom_id" in k and not k.get("disabled")}
 
 
@@ -58,6 +88,8 @@ class Pesan:
         if self.id not in self.channel.pesan:
             raise galat(discord.NotFound, 404)
         baru = {**self.isi, **isi}
+        if "attachments" in isi:  # menggantikan semua berkas lama
+            baru.pop("files", None)
         periksa(baru)
         self.isi = baru
 
@@ -131,11 +163,16 @@ class Respons:
 
     async def send_modal(self, form):
         self._sekali()
-        assert len(form.title) <= 45
+        assert len(form.title) <= 45 and 1 <= len(form.children) <= 5
         for x in form.children:
-            label = x.to_component_dict()["label"]
-            assert len(label) <= 45 and len(x.default or "") <= (x.max_length or 4000), label
+            k = x.to_component_dict()
+            assert len(k.get("label") or "") <= 45 and len(k.get("description") or "") <= 100
+        for x in kolom_form(form):
             assert len(x.placeholder or "") <= 100
+            if isinstance(x, discord.ui.Select):
+                periksa_pilihan(x.to_component_dict())
+            else:
+                assert len(x.default or "") <= (x.max_length or 4000)
         self.i.form = form
 
 
@@ -170,7 +207,8 @@ class Dunia:
 
     def __init__(self, **atur):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.atur = Pengaturan(folder_data=Path(self.folder.name), web_host="127.0.0.1", **{"libur": {}, **atur})
+        lokasi = Path(self.folder.name)
+        self.atur = Pengaturan(folder_data=lokasi, web_host="127.0.0.1", **{"libur": {}, "folder_desain": lokasi / "desain", **atur})
         self.kini = datetime(2026, 12, 23, 9, 0, tzinfo=self.atur.zona)  # Rabu
         self.umum, self.rekap = Saluran(self, 1, "general"), Saluran(self, 2, "titipan-masuk")
         self.invoice = Saluran(self, 3, "invoice")
@@ -183,6 +221,7 @@ class Dunia:
     def nyalakan(self):
         """Bot baru dengan data yang sama = bot di-restart."""
         b = self.bot = inti.NitipBot(self.atur, self.db)
+        b.panel_siap = True  # pesan standby punya tes sendiri
         b.sekarang = lambda: self.kini
         b.saluran = lambda nama: next((s for s in (self.umum, self.rekap, self.invoice) if s.name == nama), None)
         b.pesan = self._pesan
@@ -227,10 +266,10 @@ class Dunia:
         return i
 
     async def isi(self, uid, form, *nilai) -> Interaksi:
-        """Kirim form yang tadi dibuka."""
+        """Kirim form yang tadi dibuka, lewat pembaca form asli discord.py."""
         i = Interaksi(self, uid)
-        for kolom, v in zip(form.children, nilai):
-            kolom._value = v
+        form._refresh(i, [{"type": k.type.value, "custom_id": k.custom_id, "value": v, "values": [v]}
+                          for k, v in zip(kolom_form(form), nilai)], {})
         await form.on_submit(i)
         return i
 
@@ -243,8 +282,8 @@ class Dunia:
         return s.akhir
 
     async def nitip(self, uid, menu="Bakso", detail="1 porsi", tgl=None):
-        f = (await self.klik(uid, f"pilih:{tgl or self.bot.hari_ini()}", f"m:{menu}")).form
-        return await self.isi(uid, f, detail, "", "")
+        f = (await self.klik(uid, f"nitip:{tgl or self.bot.hari_ini()}")).form
+        return await self.isi(uid, f, f"m:{menu}", detail, "", "")
 
     async def sampai_ditagih(self, pembeli=3, harga=None, orang=(1, 2, 3)) -> str:
         """Jalankan satu hari sampai tagihan terkirim. Return tanggalnya."""

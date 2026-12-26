@@ -26,8 +26,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 import aiohttp  # noqa: E402
 
 import tagihan  # noqa: E402
+import titipan  # noqa: E402
 import web  # noqa: E402
-from palsu import Dunia, Gambar, Interaksi, tombol_di  # noqa: E402
+from palsu import Dunia, Gambar, Interaksi, kolom_form, tombol_di  # noqa: E402
 
 HASIL = AKAR / "docs" / "gambar"
 EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
@@ -47,12 +48,15 @@ def md(teks) -> str:
     t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
     t = re.sub(r"&lt;@(\d+)&gt;", lambda m: f'<span class="sebut">@{ORANG.get(int(m[1]), "?")}</span>', t)
     t = re.sub(r"&lt;#(\d+)&gt;", lambda m: f'<span class="sebut">#{CHANNEL.get(int(m[1]), "?")}</span>', t)
+    t = re.sub(r"\[([^\]]+)\]\((https?:[^)]+)\)", r'<a>\1</a>', t)
     t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
     t = re.sub(r"(?<![\w])_(.+?)_(?![\w])", r"<i>\1</i>", t)
     baris = []
     for b in t.split("\n"):
         if b.startswith("-# "):
             b = f'<small>{b[3:]}</small>'
+        elif b.startswith("### "):
+            b = f'<strong class="kepala">{b[4:]}</strong>'
         elif b.startswith("&gt; "):
             b = f'<span class="kutip">{b[5:]}</span>'
         baris.append(f"<div>{b or '&nbsp;'}</div>")
@@ -110,6 +114,27 @@ def embed(e) -> str:
     return h + "</div>"
 
 
+def kartu(k: dict, berkas: dict[str, str]) -> str:
+    """Satu komponen kartu (Components V2) beserta isinya."""
+    dalam = "".join(kartu(x, berkas) for x in k.get("components", []))
+    match k["type"]:
+        case 17:
+            return f'<div class="kartu" style="border-color:#{k.get("accent_color") or 0x1e1f22:06x}">{dalam}</div>'
+        case 1:
+            return f'<div class="deret">{dalam}</div>'
+        case 2:
+            return tombol(k)
+        case 9:
+            return f'<div class="bagian"><div>{dalam}</div>{kartu(k["accessory"], berkas)}</div>'
+        case 10:
+            return f'<div>{md(k["content"])}</div>'
+        case 12:
+            return "".join(f'<img class="header" src="{berkas[x["media"]["url"]]}">' for x in k["items"])
+        case 14:
+            return "<hr>"
+    raise ValueError(k["type"])
+
+
 def pesan(isi: dict, jam="09.00", siapa: int | None = None, pribadi=False, buka=0, pilih=(), bukti="", gambar=True) -> str:
     """siapa=None berarti dari bot. buka = tampilkan sekian pilihan pertama dari menu yang diklik."""
     nama = ORANG[siapa] if siapa else "Titip Makan"
@@ -122,7 +147,13 @@ def pesan(isi: dict, jam="09.00", siapa: int | None = None, pribadi=False, buka=
         h += embed(isi["embed"])
     if bukti:
         h += BUKTI.format(bukti)
-    elif gambar and (isi.get("files") or isi.get("attachments")):
+    if isi.get("view") and isi["view"].has_components_v2():
+        berkas = {}
+        for f in isi.get("files") or isi.get("attachments") or []:
+            f.fp.seek(0)
+            berkas[f"attachment://{f.filename}"] = f"data:image/{Path(f.filename).suffix[1:]};base64,{base64.b64encode(f.fp.read()).decode()}"
+        return h + "".join(kartu(k, berkas) for k in isi["view"].to_components()) + "</div></div>"
+    if not bukti and gambar and (isi.get("files") or isi.get("attachments")):
         h += qr_contoh()
     for b in isi["view"].to_components() if isi.get("view") else []:
         k = b["components"]
@@ -132,12 +163,21 @@ def pesan(isi: dict, jam="09.00", siapa: int | None = None, pribadi=False, buka=
     return h + "</div></div>"
 
 
-def form(f, *nilai) -> str:
+def form(f, *nilai, buka=0) -> str:
+    """buka = tampilkan sekian pilihan pertama dari menu di form."""
     h = f'<div class="form"><div class="jf">{html.escape(f.title)}<u>✕</u></div>'
-    for x, v in itertools.zip_longest(f.children, nilai):
+    h += "".join(f'<div class="teks">{md(x["content"])}</div>' for x in f.to_components() if x["type"] == 10)
+    luar = [x.to_component_dict() for x in f.children if x.to_component_dict()["type"] != 10]
+    for x, l, v in itertools.zip_longest(kolom_form(f), luar, nilai):
         k = x.to_component_dict()
         v = v if v is not None else k.get("value")
-        h += (f'<label>{html.escape(k["label"])}{" <s>*</s>" if k.get("required") else ""}</label>'
+        h += f'<label>{html.escape(l["label"])}{" <s>*</s>" if k.get("required") else ""}</label>'
+        if l.get("description"):
+            h += f'<div class="ket">{html.escape(l["description"])}</div>'
+        if k["type"] == 3:
+            h += daftar_pilihan({**k, "placeholder": next((o["label"] for o in k["options"] if o["value"] == v), k["placeholder"])}, buka, (v,))
+            continue
+        h += (
               f'<div class="kolom{" besar" if k["style"] == 2 else ""}{"" if v else " kosong"}">{html.escape(v or k.get("placeholder") or "")}</div>')
     return h + '<div class="kirim"><span class="tombol polos">Batal</span><span class="tombol biru">Kirim</span></div></div>'
 
@@ -178,6 +218,9 @@ small{color:#949ba4;font-size:12.5px}.kutip{display:block;border-left:4px solid 
 .hanya{font-size:12px;color:#949ba4;margin-top:7px}.slash{font-size:13px;color:#b5bac1;margin-bottom:-8px;padding-left:51px}
 .form{background:#313338;border:1px solid #1e1f22;border-radius:8px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.45)}.jf{display:flex;justify-content:space-between;font-size:18px;font-weight:700;color:#f2f3f5;margin-bottom:6px}
 label{display:block;font-size:12.5px;font-weight:700;color:#b5bac1;margin:12px 0 6px}label s{color:#f23f42;text-decoration:none}.kolom{background:#1e1f22;border-radius:4px;padding:9px 11px;white-space:pre-wrap}.besar{min-height:120px}.kosong{color:#6d7178}
+.ket{font-size:12.5px;color:#949ba4;margin:-4px 0 6px}a{color:#00a8fc}.kepala{color:#f2f3f5;font-size:17px}
+.kartu{background:#2b2d31;border:1px solid #3a3c42;border-left:4px solid;border-radius:8px;padding:14px 16px;margin-top:6px;font-size:14.5px}.kartu hr{border:0;border-top:1px solid #3f4147;margin:12px 0}
+#kanvas .header{width:100%;border-radius:8px;margin-bottom:10px}.bagian{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}.bagian>div{min-width:0}.bagian .tombol{flex:none}
 .kirim{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .qr{position:relative;width:170px;background:#fff;color:#111;border-radius:8px;padding:9px 13px 13px;margin-top:8px;text-align:center}.qr svg{display:block;width:100%}.qr span{position:absolute;left:0;right:0;top:50%;margin:auto;width:92px;background:#c42f22;color:#fff;font-weight:800;border-radius:4px;transform:rotate(-14deg)}
 .bukti{width:210px;background:#fff;color:#1d2b24;border-radius:10px;padding:15px;margin-top:8px;text-align:center}.bukti i{display:grid;place-items:center;width:36px;height:36px;margin:0 auto 6px;border-radius:50%;background:#248046;color:#fff;font-style:normal;font-weight:800}.bukti b,.bukti strong{display:block}.bukti strong{font-size:22px}.bukti p{margin:2px 0;color:#5b6a62}.bukti em{font-size:12px;color:#5b6a62}
@@ -213,20 +256,21 @@ def gabung(i: Interaksi) -> dict:
 
 async def adegan_discord() -> dict[str, str]:
     g: dict[str, str] = {}
-    d = Contoh(channel_nitip="titip-makan", channel_rekap="rekap-titipan", channel_tagihan="invoice", ping_here=False, mode_tes=True)
+    d = Contoh(channel_nitip="titip-makan", channel_rekap="rekap-titipan", channel_tagihan="invoice", ping_here=False, mode_tes=True,
+               folder_desain=AKAR / "desain")
     d.umum.name, d.rekap.name, d.invoice.name = CHANNEL.values()
     d.admin.add(9)
     d.bot.alamat_web = "http://contoh"
     try:
+        g["15-pesan-standby"] = kanal("invoice", pesan(titipan.isi_panel(d.bot)), lebar=700)
         await d.detak()
         d.jam(9, 20)
-        menu = await d.klik(2, f"nitip:{HARI}")
-        f = (await d.klik(2, f"pilih:{HARI}", "m:Bakso")).form
-        isian = ("Bakso urat 1 porsi, es teh", "Bakso Pak Kumis", "pedas, tanpa seledri")
+        f = (await d.klik(2, f"nitip:{HARI}")).form
+        pilih = form(f, "m:Bakso", buka=7)
+        isian = ("m:Bakso", "Bakso urat 1 porsi, es teh", "Bakso Pak Kumis", "pedas, tanpa seledri")
         kolom = form(f, *isian)
         jadi = await d.isi(2, f, *isian)
-        g["02-nitip"] = kanal("titip-makan", pesan(gabung(menu), pribadi=True, buka=7, pilih=("m:Bakso",)), lebar=520) \
-            + layar("Isi pesanan", kolom, pesan(gabung(jadi), pribadi=True), lebar=480)
+        g["02-nitip"] = layar("Pilih menu", pilih, lebar=480) + layar("Isi pesanan", kolom, pesan(gabung(jadi), pribadi=True), lebar=480)
 
         d.pesan_web(1, "Warteg", {"Nasi putih": 1, "Ayam goreng": 1, "Tempe orek": 1})
         d.pesan_web(4, "Warteg", {"Nasi setengah": 1, "Telur balado": 1, "Tempe orek": 1}, catatan="kuah dipisah")

@@ -26,14 +26,17 @@ async def ulang(bot, saluran) -> str:
     async with bot.kunci:
         cadangan = bot.atur.folder_data / "cadangan" / f"sebelum-tes-ulang-{bot.sekarang():%Y%m%d-%H%M%S-%f}.db"
         bot.db.cadangkan(cadangan)
+        h = bot.db.hari(tgl)
         lama = bot.db.kosongkan_hari(tgl)
     log.info("Tes ulang %s: %d titipan dihapus, cadangan %s", tgl, lama["titipan"], cadangan.name)
     manual = bot.sekarang().time() >= bot.atur.jam_tutup
     tujuan = bot.saluran(bot.atur.channel_nitip) or saluran
     await titipan.buka(bot, tgl, tujuan, manual=manual)
     for cid, mid in lama["pesan"]:
+        tanda = "🧪 _Dari tes sebelumnya, sudah tidak berlaku._"
+        isi = titipan.jadi_kartu(discord.ui.TextDisplay(tanda)) if h and mid == h["message_id"] else {"content": tanda, "view": None}
         try:
-            await bot.pesan(cid, mid).edit(content="🧪 _Dari tes sebelumnya, sudah tidak berlaku._", view=None)
+            await bot.pesan(cid, mid).edit(**isi)
         except discord.HTTPException as e:
             log.warning("Pesan tes lama %s gagal ditandai: %s", mid, e)
     if lama["lain"]:

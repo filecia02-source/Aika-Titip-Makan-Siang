@@ -31,9 +31,9 @@ PORT_KUNCI = 48917  # dipegang selama bot jalan, supaya tidak ada dua bot menyal
 
 # custom_id "t:<aksi>:<isi>" -> fungsi(interaksi, isi)
 AKSI = {
-    "nitip": titipan.aksi_nitip, "pilih": titipan.aksi_pilih, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara,
+    "nitip": titipan.aksi_nitip, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara,
     "ambil": titipan.aksi_ambil, "orang": titipan.aksi_orang, "lepas": titipan.aksi_lepas, "lepas2": titipan.aksi_lepas2,
-    "beres": titipan.aksi_beres,
+    "beres": titipan.aksi_beres, "rekening": titipan.aksi_rekening,
     "harga": tagihan.aksi_harga, "kirim": tagihan.aksi_kirim, "utang": tagihan.aksi_utang, "belum": tagihan.aksi_belum,
     "tunai": tagihan.aksi_tunai, "bukti": tagihan.aksi_bukti, "terima": tagihan.aksi_terima, "tolak": tagihan.aksi_tolak,
     "lunasi": tagihan.aksi_lunasi, "lunasi2": tagihan.aksi_lunasi2,
@@ -52,6 +52,7 @@ class NitipBot(discord.Client):
         self.kunci_web = web.Kunci(atur.folder_data / ".web_secret")
         self.alamat_web: str | None = None
         self.jadwal = jadwal.Jadwal(self)
+        self.panel_siap = False  # pesan standby diperiksa sekali tiap bot menyala
         self._web = None
         self._dm_terakhir: dict[int, float] = {}
         pasang_perintah(self.tree, atur.mode_tes)
@@ -241,7 +242,7 @@ def pasang_perintah(tree: app_commands.CommandTree, mode_tes: bool = False):
 
     @perintah("rekening", "Isi, ganti, atau hapus rekening kamu untuk ditransfer")
     async def rekening(i: discord.Interaction):
-        await i.response.send_modal(titipan.FormRekening(i.client.db.orang(i.user.id)))
+        await titipan.aksi_rekening(i)
 
     @perintah("qris", "Pasang, lihat, atau hapus gambar QRIS kamu")
     @app_commands.describe(gambar="Gambar QRIS kamu. Kosongkan untuk melihat atau menghapus yang sekarang")

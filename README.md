@@ -37,15 +37,21 @@ Gambar Discord di bawah digambar ulang dari isi pesan bot yang sebenarnya, jadi 
 
 ### 1. Pesan harian
 
-Muncul otomatis jam 09:00. Semua titipan dan siapa yang membelikan terlihat di satu pesan.
+Muncul otomatis jam 09:00. Titipan dikelompokkan per menu. Klik **Pesen** di sebuah menu untuk ikut memesan menu itu.
+
+Gambar paling atas diambil dari `desain/header.png`.
 
 ![Pesan harian](docs/gambar/01-pesan-harian.png)
 
 ### 2. Nitip lewat Discord
 
-Klik **Nitip / Ubah**, pilih menu, lalu isi pesanan. Tombol **Buka menu lengkap** membuka halaman web.
+Klik **Nitip / Ubah**. Pilih menu, isi pesanan, dan batal nitip semuanya ada di satu popup. Link **Buka menu lengkap** membuka halaman web.
 
 ![Nitip lewat Discord](docs/gambar/02-nitip.png)
+
+Selain pesan harian, tiap channel yang diatur di `.env` punya satu pesan standby. Tombolnya selalu berlaku untuk hari ini. Kalau terhapus, bot memasangnya lagi waktu dinyalakan.
+
+![Pesan standby](docs/gambar/15-pesan-standby.png)
 
 ### 3. Jadi yang beli
 
@@ -169,6 +175,10 @@ Restart bot setelah mengubah:
 - `katalog.json`: lauk dan perkiraan harga untuk web. Nama menunya harus sama dengan di `menu.txt`.
 - `libur.txt`: hari libur nasional. Cuti bersama ada di bagian bawah, belum aktif.
 - `.env`: jam, channel (nama atau ID), port.
+
+Tanpa restart:
+
+- `desain/header.png`: gambar di atas pesan harian. Ukuran yang pas 1200×420, maksimal 8 MB. Boleh juga `header.jpg`, `header.gif`, atau `header.webp`, asal hanya ada satu. Hapus filenya kalau tidak mau pakai gambar.
 
 ## Data
 

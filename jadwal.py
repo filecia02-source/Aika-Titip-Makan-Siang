@@ -73,7 +73,7 @@ async def cadangan(bot):
         lama.unlink()
 
 
-LANGKAH = [("tutup titipan", tutup), ("buka titipan", buka), ("kartu tagihan", kartu),
+LANGKAH = [("pesan standby", titipan.pasang_panel), ("tutup titipan", tutup), ("buka titipan", buka), ("kartu tagihan", kartu),
            ("pengingat Jumat", pengingat), ("rekap bulanan", bulanan), ("cadangan data", cadangan)]
 
 

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS bayar_pesanan(
   PRIMARY KEY(bayar_id, pesanan_id));
 CREATE TABLE IF NOT EXISTS libur(tgl TEXT PRIMARY KEY, ket TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tanda(kunci TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS panel(channel_id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL);
 """
 
 PESANAN = """SELECT p.*, COALESCE(o.nama, '?') AS nama FROM pesanan p LEFT JOIN orang o USING(user_id) """
@@ -468,6 +469,16 @@ class Database:
 
     def hapus_libur(self, tgl: str) -> bool:
         return self._ubah("DELETE FROM libur WHERE tgl=?", tgl)
+
+    def panel(self) -> dict[int, int]:
+        """{channel: pesan standby}"""
+        return {b["channel_id"]: b["message_id"] for b in self.kon.execute("SELECT * FROM panel")}
+
+    def simpan_panel(self, channel_id: int, message_id: int):
+        self.kon.execute("INSERT OR REPLACE INTO panel VALUES(?,?)", (channel_id, message_id))
+
+    def hapus_panel(self, channel_id: int):
+        self.kon.execute("DELETE FROM panel WHERE channel_id=?", (channel_id,))
 
     def ada_tanda(self, kunci: str) -> bool:
         return self._satu("SELECT 1 AS x FROM tanda WHERE kunci=?", kunci) is not None

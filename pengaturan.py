@@ -115,6 +115,7 @@ class Pengaturan:
     web_port: int = 8080
     web_url: str = ""
     folder_data: Path = FOLDER / "data"
+    folder_desain: Path = FOLDER / "desain"
     menu: list = field(default_factory=lambda: baca_menu(FOLDER / "menu.txt"))
     katalog: dict = field(default_factory=lambda: baca_katalog(FOLDER / "katalog.json"))
     libur: dict = field(default_factory=lambda: baca_libur(FOLDER / "libur.txt"))
