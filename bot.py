@@ -211,7 +211,7 @@ def pasang_perintah(tree: app_commands.CommandTree, mode_tes: bool = False):
         manual = bot.sekarang().time() >= bot.atur.jam_tutup
         ok = await titipan.buka(bot, bot.hari_ini(), i.channel, manual=manual)
         await balas(i, "Sudah ada tagihan yang dikirim hari ini, jadi titipan tidak bisa dibuka lagi." if not ok else
-                    "Pesan titipan dikirim." + (" Karena sudah lewat jam tutup, tutup manual lewat `/nitip-tutup`." if manual else ""))
+                    "Oke, pesannya udah kukirim~" + (" Karena sudah lewat jam tutup, tutup manual lewat `/nitip-tutup`." if manual else ""))
 
     @perintah("nitip-tutup", "(admin) Tutup titipan sekarang dan kirim rekap", True)
     async def nitip_tutup(i: discord.Interaction):
@@ -221,7 +221,7 @@ def pasang_perintah(tree: app_commands.CommandTree, mode_tes: bool = False):
             return await balas(i, "Titipan hari ini memang belum dibuka atau sudah ditutup.")
         await i.response.defer(ephemeral=True, thinking=True)
         await titipan.tutup(bot, h["tgl"])
-        await balas(i, "Titipan hari ini ditutup.")
+        await balas(i, "Oke, udah kututup~")
 
     @perintah("rekap", "Lihat titipan satu hari")
     @app_commands.describe(tanggal="Kosongkan untuk hari ini. Format: 2026-12-31")

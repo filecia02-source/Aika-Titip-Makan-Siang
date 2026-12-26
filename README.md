@@ -1,8 +1,8 @@
-<img src="docs/mam.webp" width="96" alt="Foto profil Mam">
+<img src="docs/aika.webp" width="96" alt="Foto profil Aika">
 
-# Mam
+# Aika
 
-Bot Discord untuk titip makan siang. Mam mencatat pesanan, membagi siapa yang beli, menagih, dan mengecek siapa yang sudah bayar.
+Bot Discord untuk titip makan siang. Aika mencatat pesanan, membagi siapa yang beli, menagih, dan mengecek siapa yang sudah bayar.
 
 > Masih dites. Halaman web-nya [masih mentah](#halaman-web-masih-mentah).
 
@@ -12,10 +12,10 @@ Bot Discord untuk titip makan siang. Mam mencatat pesanan, membagi siapa yang be
 |---|---|
 | 09:00 | Titipan dibuka |
 | 11:40 | Titipan ditutup, pembeli dapat daftar belanja |
-| Setelah beli | Pembeli isi harga asli, Mam mengirim tagihan |
+| Setelah beli | Pembeli isi harga asli, Aika mengirim tagihan |
 | Setelah bayar | Pembeli klik **Terima**, tagihan lunas |
 
-Gambar di halaman ini dibuat dari isi pesan Mam yang asli, bukan screenshot Discord. Nama orang, rekening, QRIS, dan bukti transfernya contoh.
+Gambar di halaman ini dibuat dari isi pesan Aika yang asli, bukan screenshot Discord. Nama orang, rekening, QRIS, dan bukti transfernya contoh. Gambar Aika dibuat oleh @iheartlinkk.
 
 ## Fitur
 
@@ -93,13 +93,13 @@ Bayar tunai juga menunggu konfirmasi pembeli. Kalau ditolak, tagihannya kembali 
 
 ### Kirim bukti langsung ke DM
 
-Screenshot boleh dikirim ke DM Mam tanpa klik tombol. Mam tanya dulu itu bayar ke siapa.
+Screenshot boleh dikirim ke DM Aika tanpa klik tombol. Aika tanya dulu itu bayar ke siapa.
 
 <img src="docs/gambar/fitur-bukti-lewat-dm.png" width="516" alt="Bukti lewat dm">
 
 ### Tandai lunas
 
-Untuk pembeli yang sudah terima uangnya di luar Mam.
+Untuk pembeli yang sudah terima uangnya di luar Aika.
 
 <img src="docs/gambar/fitur-tandai-lunas.png" width="496" alt="Tandai lunas">
 
@@ -182,7 +182,7 @@ Tutup sebelum 11:40. Rekap langsung dikirim.
 
 ### /libur
 
-Di hari libur Mam tidak membuka titipan. Ketik tanggal yang sama sekali lagi untuk membatalkannya.
+Di hari libur Aika tidak membuka titipan. Ketik tanggal yang sama sekali lagi untuk membatalkannya.
 
 <img src="docs/gambar/perintah-libur.png" width="596" alt="/libur">
 
@@ -194,7 +194,7 @@ Hanya ada kalau `MODE_TES=true`. Menghapus titipan dan tagihan hari ini, setelah
 
 ## Halaman web (masih mentah)
 
-> **Masih mentah.** Hanya bisa dibuka dari WiFi yang sama dengan PC yang menjalankan Mam, belum dites di HP asli, dan tampilannya masih bisa berubah. Bayarnya tetap lewat Discord.
+> **Masih mentah.** Hanya bisa dibuka dari WiFi yang sama dengan PC yang menjalankan Aika, belum dites di HP asli, dan tampilannya masih bisa berubah. Bayarnya tetap lewat Discord.
 
 Buka dari **Nitip / Ubah**, pilih tempat, lalu **Buka menu lengkap**, atau dari **Tagihanku** lalu **Lihat di web**. Linknya khusus untuk satu orang dan ganti tiap hari.
 
@@ -220,7 +220,7 @@ Butuh Windows dan Python 3.11 ke atas.
 4. Isi channel di `.env`: `NITIP_CHANNEL`, `TITIPAN_CHANNEL` (rekap), dan `TAGIHAN_CHANNEL` (invoice). Boleh nama atau ID.
 5. Klik dua kali `jalankan.bat`.
 
-Mam hidup selama jendelanya terbuka. Kalau Windows Firewall bertanya, pilih **Allow** untuk Private network.
+Aika hidup selama jendelanya terbuka. Kalau Windows Firewall bertanya, pilih **Allow** untuk Private network.
 
 ### Pindah ke server lain
 
@@ -231,7 +231,7 @@ Mam hidup selama jendelanya terbuka. Kalau Windows Firewall bertanya, pilih **Al
 
 ### Yang bisa diubah
 
-Restart Mam setelah mengubah file ini:
+Restart Aika setelah mengubah file ini:
 
 | File | Isi |
 |---|---|
@@ -247,7 +247,7 @@ Gambar pesan harian ada di `desain/header.png`, ukuran 1200×420, bisa diganti t
 
 Semua ada di folder `data/`: `titipan.db`, `bot.log`, dan `cadangan/` (14 hari terakhir). Folder ini tidak ikut ke GitHub.
 
-Kalau database rusak, Mam tidak mau menyala supaya datanya tidak tertimpa. Hapus `titipan.db-wal` dan `titipan.db-shm`, lalu salin cadangan terbaru jadi `data/titipan.db`.
+Kalau database rusak, Aika tidak mau menyala supaya datanya tidak tertimpa. Hapus `titipan.db-wal` dan `titipan.db-shm`, lalu salin cadangan terbaru jadi `data/titipan.db`.
 
 ## Tes
 

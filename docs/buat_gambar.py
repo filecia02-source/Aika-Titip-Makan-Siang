@@ -4,7 +4,7 @@ Membuat ulang semua gambar di docs/gambar (butuh Windows + Microsoft Edge):
     python docs/buat_gambar.py
 
 Isi pesannya diambil dari bot yang sebenarnya (lewat Discord tiruan di tests/), lalu digambar mirip Discord.
-Nama, foto (docs/mam.webp), dan daftar menunya asli. Semua orang, rekening, dan QRIS di gambar adalah contoh.
+Nama, foto (docs/aika.webp), dan daftar menunya asli. Semua orang, rekening, dan QRIS di gambar adalah contoh.
 """
 
 import asyncio
@@ -38,8 +38,8 @@ ORANG = {1: "Andi", 2: "Budi", 3: "Citra", 4: "Dewi", 5: "Eka", 6: "Fajar", 7: "
 WARNA = ["#5865f2", "#eb459e", "#3ba55c", "#faa61a", "#9b59b6", "#e67e22", "#1abc9c", "#747f8d"]
 HARI = "2026-12-23"
 CHANNEL = {1: "titip-makan", 2: "rekap-titipan", 3: "invoice"}
-BOT = "Mam"
-FOTO = "data:image/webp;base64," + base64.b64encode((AKAR / "docs" / "mam.webp").read_bytes()).decode()
+BOT = "Aika"
+FOTO = "data:image/webp;base64," + base64.b64encode((AKAR / "docs" / "aika.webp").read_bytes()).decode()
 SKALA = 2
 
 
@@ -359,7 +359,7 @@ async def adegan_discord() -> dict[str, str]:
         d.pesan_web(1, "Geprek Bunkan", {"Nasi Geprek Dada": 1, "Es Teh Manis": 1})
         d.pesan_web(4, "Geprek Bunkan", {"Nasi Geprek Sayap": 1, "Tempe Goreng": 1}, catatan="sambel dipisah")
         d.pesan_web(3, "Geprek Bunkan", {"Nasi Uduk Serundeng": 1, "Sate Kulit": 2})
-        await d.nitip(5, "Nasi Padang Belakang Alfamart", "Ayam bakar")
+        await d.nitip(5, "Nasi Padang Belakang Alfamart", "Ayam bakar paha atas")
 
         rek = (await d.ketik(3, "rekening")).form
         nomor = ("BCA", "0000 1234 5678", "Citra Contoh")
