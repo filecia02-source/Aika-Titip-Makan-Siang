@@ -18,14 +18,14 @@ from pathlib import Path
 from aiohttp import web
 
 import titipan
-from pengaturan import FOLDER, tanggal_cantik
+from pengaturan import BULAN, FOLDER, tanggal_cantik
 
 log = logging.getLogger("nitip")
 KEPALA = {
     "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY", "X-Robots-Tag": "noindex",
     "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                               "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                               "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 }
 PESAN_LINK = "Link sudah tidak berlaku. Klik 🍱 Nitip lagi di Discord."
 
@@ -86,14 +86,63 @@ class Pembatas:
         return True
 
 
+def tagihan_saya(bot, uid: int, tgl: str) -> dict:
+    """Utang, piutang, dan riwayat milik uid saja. Rekening yang ikut hanya milik orang yang masih harus dia bayar."""
+    db = bot.db
+
+    def satu(p):
+        t = tanggal_cantik(p["tgl"])
+        return {"isi": titipan.isi_pesanan(p), "harga": p["harga"], "status": p["status"],
+                "tanggal": t if p["tgl"][:4] == tgl[:4] else f"{t} {p['tgl'][:4]}"}
+
+    def nama(orang):
+        return (db.orang(orang) or {}).get("nama", "?")
+
+    def kelompok(daftar, kunci):
+        hasil: dict[int, list] = {}
+        for p in daftar:
+            hasil.setdefault(p[kunci], []).append(satu(p))
+        return hasil
+
+    bayar = []
+    for pid, isi in kelompok(db.utang(uid), "pembeli_id").items():
+        o = db.orang(pid) or {}
+        bayar.append({"id": str(pid), "ke": o.get("nama", "?"), "bank": o.get("bank"), "nomor": o.get("nomor"),
+                      "nama": o.get("pemilik"), "qris": bool(o.get("qris")), "tagihan": isi})
+
+    riwayat = db.riwayat(uid)
+    th, bl = int(tgl[:4]), int(tgl[5:7])
+    belanja = []
+    for mundur in range(5, -1, -1):
+        y, b = divmod(th * 12 + bl - 1 - mundur, 12)
+        belanja.append({"bulan": BULAN[b][:3], "total": sum(p["harga"] for p in riwayat if p["tgl"][:7] == f"{y}-{b + 1:02}")})
+
+    # Setoran hari ini: milik orang yang memegang titipanku, atau punyaku sendiri kalau aku yang beli.
+    saya = db.pesanan(tgl, uid)
+    pemegang = saya["pembeli_id"] if saya and saya["ditagih"] else uid
+    setoran = [p for p in db.pesanan_hari(tgl, pemegang) if p["ditagih"] and p["user_id"] != pemegang]
+    return {
+        "nomor": f"TM-{tgl[2:].replace('-', '')}-{saya['id']}" if saya and saya["ditagih"] and pemegang != uid else None,
+        "ke": nama(pemegang), "harus": sum(p["harga"] for p in setoran),
+        "masuk": sum(p["harga"] for p in setoran if p["status"] == "lunas"),
+        "sisa": sum(p["status"] != "lunas" for p in setoran),
+        "bayar": bayar, "piutang": [{"nama": nama(u), "tagihan": isi} for u, isi in kelompok(db.piutang(uid), "user_id").items()],
+        "belanja": belanja if any(b["total"] for b in belanja) else [],
+        "riwayat": [{**satu(p), "ke": nama(p["pembeli_id"]), "bulan": f"{BULAN[int(p['tgl'][5:7]) - 1]} {p['tgl'][:4]}"}
+                    for p in riwayat if p["pembeli_id"] != uid][:10],
+    }
+
+
 def keadaan(bot, uid: int, tgl: str) -> dict:
     a, h = bot.atur, bot.db.hari(tgl) or {}
     daftar, pembeli = bot.db.pesanan_hari(tgl), bot.db.semua_pembeli(tgl)
     nama_pembeli = {b["user_id"]: b["nama"] for b in pembeli}
 
     def baris(p):
+        isi, harga = titipan.isi_pesanan(p), titipan.teks_harga(p)
         siapa = f" · 🛵 {nama_pembeli[p['pembeli_id']]}" if p["pembeli_id"] in nama_pembeli and len(pembeli) > 1 else ""
-        return {"nama": p["nama"], "menu": p["menu"], "text": f"{titipan.isi_pesanan(p)} · {titipan.teks_harga(p)}{siapa}",
+        return {"nama": p["nama"], "menu": p["menu"], "text": f"{isi} · {harga}{siapa}",
+                "isi": isi + siapa, "harga_teks": harga, "items": p["item"], "detail": p["detail"], "resto": p["resto"],
                 "status": p["status"] if p["ditagih"] else None, "me": p["user_id"] == uid}
 
     saya = next((p for p in daftar if p["user_id"] == uid), None)
@@ -105,7 +154,7 @@ def keadaan(bot, uid: int, tgl: str) -> dict:
         "runner": ", ".join(nama_pembeli.values()) or None,
         "cara": titipan.CARA.get(pembeli[0]["cara"], ("", ""))[1] if len(pembeli) == 1 else "",
         "menus": [{"emoji": e, "nama": n} for e, n in a.menu] + [{"emoji": "✏️", "nama": "Lain-lain"}],
-        "katalog": a.katalog, "list": [baris(p) for p in daftar],
+        "katalog": a.katalog, "pilihan": a.pilihan, "tagihan": tagihan_saya(bot, uid, tgl), "list": [baris(p) for p in daftar],
         "order": {**baris(saya), "items": saya["item"], "detail": saya["detail"], "resto": saya["resto"],
                   "catatan": saya["catatan"], "harga": saya["harga"],
                   "pembeli": nama_pembeli.get(saya["pembeli_id"])} if saya else None,
@@ -202,8 +251,22 @@ def buat_app(bot) -> web.Application:
             tugas.add_done_callback(latar.discard)
         return jawab({"ok": ok, "msg": pesan, "state": keadaan(bot, uid, tgl)})
 
+    async def qris(r: web.Request):
+        """Gambar QRIS, hanya untuk orang yang masih punya tagihan ke pemiliknya."""
+        try:
+            uid, _ = siapa(r, r.query.get("t", ""))
+        except Tolak as e:
+            return web.Response(status=e.status, headers=KEPALA)
+        pemilik = r.match_info["uid"]
+        gambar = bot.db.qris(int(pemilik)) if pemilik in {str(p["pembeli_id"]) for p in bot.db.utang(uid)} else None
+        if not gambar:
+            return web.Response(status=404, headers=KEPALA)
+        return web.Response(body=gambar[1], content_type={"jpg": "image/jpeg"}.get(gambar[0], f"image/{gambar[0]}"), headers=KEPALA)
+
     app = web.Application(client_max_size=64 * 1024)
     app.router.add_get("/", halaman)
+    app.router.add_static("/aset", FOLDER / "aset")
+    app.router.add_get(r"/qris/{uid:\d{1,20}}", qris)
     app.router.add_get("/api/state", api_keadaan)
     app.router.add_post("/api/order", api_pesan)
     return app

@@ -1,6 +1,11 @@
 """Jalankan: python -m unittest discover -s tests"""
 
 import asyncio
+import contextlib
+import io
+import json
+import re
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -10,11 +15,12 @@ from palsu import Dunia, Gambar, Interaksi, discord, galat, kolom_form, semua_ko
 
 from aiohttp import ClientSession, web as aioweb
 
+import impor_menu
 import jadwal
 import web
 from database import Database
 from harga import baca_daftar, baca_harga
-from pengaturan import FOLDER, baca_libur, baca_menu
+from pengaturan import FOLDER, baca_katalog, baca_libur, baca_menu, baca_pilihan
 
 
 class Kasus(unittest.IsolatedAsyncioTestCase):
@@ -1022,6 +1028,48 @@ class TesModeTes(Kasus):
         self.assertEqual(len(d.rekap.pesan), n + 1)
 
 
+class TesImporMenu(unittest.TestCase):
+    """Nama dan harga di sini karangan, hanya untuk tes."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.f = Path(t.name)
+        for n in ("katalog.json", "menu.txt"):
+            shutil.copy(FOLDER / n, self.f)
+
+    def impor(self, nama, isi, *arg):
+        (self.f / nama).write_text(isi, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as o:
+            impor_menu.main([str(self.f / nama), *arg], self.f)
+        return o.getvalue()
+
+    def test_json(self):
+        isi = json.dumps({"Naspad": {"items": [{"name": "Rendang", "price": 20000, "category": "Lauk"}, {"name": "Es teh", "price": 5000}],
+                                     "options": [{"name": "Kuah", "choices": ["Banyak", "Dikit"], "only": ["rendang"]}]},
+                          "Ayam Geprek": {"items": [{"name": "Geprek dada", "price": 17000}], "options": []},
+                          "Tempat lain": {"items": [{"name": "X", "price": 1000}]}})
+        semula = (self.f / "katalog.json").read_bytes()
+        self.assertIn("~ Rendang Rp18.000 -> Rp20.000", self.impor("m.json", isi))
+        self.assertEqual((self.f / "katalog.json").read_bytes(), semula)
+        self.impor("m.json", isi, "--tulis")
+        k = baca_katalog(self.f / "katalog.json")
+        self.assertEqual(k["Nasi Padang"], {"Lauk": [["Rendang", 20000]], "Menu": [["Es teh", 5000]]})
+        self.assertEqual(k["Ayam Geprek"], {"Menu": [["Geprek dada", 17000]]})
+        self.assertIn("Warteg", k)
+        self.assertNotIn("Tempat lain", k)
+        self.assertEqual(baca_pilihan(self.f / "pilihan.json"), {"Nasi Padang": [{"nama": "Kuah", "pilihan": ["Banyak", "Dikit"], "hanya": ["rendang"]}]})
+        self.assertEqual(len(list((self.f / "data" / "cadangan").iterdir())), 1)
+
+    def test_teks(self):
+        self.impor("m.txt", "# Ayam\nPaha geprek 12,5k\nDada 15.112\n? Level [geprek]: 1, 2, 3\n", "--nama", "Warung Baru", "--tulis")
+        self.assertEqual(baca_katalog(self.f / "katalog.json")["Warung Baru"], {"Ayam": [["Paha geprek", 12500], ["Dada", 15112]]})
+        self.assertIn("Warung Baru", [n for _, n in baca_menu(self.f / "menu.txt")])
+        for salah in ("Paha\n", "Paha 10k\npaha 11k\n", ""):
+            with self.assertRaises(SystemExit):
+                self.impor("s.txt", salah, "--nama", "Naspad", "--tulis")
+
+
 class TesWeb(Kasus):
     async def asyncSetUp(self):
         await super().asyncSetUp()
@@ -1075,6 +1123,67 @@ class TesWeb(Kasus):
         self.d.db.catat_nama(1, "</script><script>alert(1)</script>")
         async with self.c.get(self.url + "/", params={"t": self.t}) as r:
             self.assertNotIn("<script>alert", await r.text())
+
+    async def test_halaman_baru(self):
+        self.d.bot.atur.pilihan = {"Warteg": [{"nama": "Sambal", "pilihan": ["Dipisah", "Dicampur"], "hanya": []}]}
+        await self.pesan({"menu": "Warteg", "items": [{"nama": "Rendang", "qty": 1}], "catatan": "Sambal: Dipisah"})
+        async with self.c.get(self.url + "/api/state", params={"t": self.t}) as r:
+            s = (await r.json())["state"]
+        self.assertEqual((s["list"][0]["isi"], s["list"][0]["harga_teks"]), ("Warteg: Rendang", "±Rp15.000"))
+        self.assertEqual(s["list"][0]["items"], [{"nama": "Rendang", "qty": 1, "harga": 15000}])
+        self.assertNotIn("catatan", s["list"][0])
+        self.assertEqual((s["order"]["catatan"], s["pilihan"]["Warteg"][0]["nama"]), ("Sambal: Dipisah", "Sambal"))
+        async with self.c.get(self.url + "/", params={"t": self.t}) as r:
+            html = await r.text()
+            self.assertIn("'self' data:", r.headers["Content-Security-Policy"])
+        self.assertNotIn("__STATE__", html)
+        for nama in set(re.findall(r"aset/[\w.-]+", html)):
+            async with self.c.get(f"{self.url}/{nama}") as r:
+                self.assertEqual(r.status, 200, nama)
+        async with self.c.get(self.url + "/aset/../.env") as r:
+            self.assertNotEqual(r.status, 200)
+
+    async def ambil(self, uid):
+        async with self.c.get(self.url + "/api/state", params={"t": self.d.bot.kunci_web.buat(uid, "2026-12-23")}) as r:
+            return (await r.json())["state"]
+
+    async def test_tagihan(self):
+        db, tgl = self.d.db, "2026-12-23"
+        for uid, nama in ((1, "Andi"), (2, "Raka"), (3, "Citra")):
+            db.catat_nama(uid, nama)
+        db.simpan_rekening(2, "BCA", "0001234567", "Raka Contoh")
+        db.simpan_qris(2, "png", b"\x89PNG\r\n\x1a\nqr")
+        for hari, harga in (("2026-11-30", 9000), (tgl, 24000)):
+            db.buka_hari(hari, False)
+            for uid in (1, 2, 3):
+                db.simpan_pesanan(hari, uid, {"menu": "Bakso", "item": [], "detail": "", "resto": "", "catatan": ""}, hari)
+            db.kon.execute("UPDATE pesanan SET pembeli_id=2, harga=?, ditagih=1, status=CASE user_id WHEN 2 THEN 'lunas' ELSE 'belum' END "
+                           "WHERE tgl=?", (harga, hari))
+        db.tandai_lunas(tgl, 2, [3])
+
+        t = (await self.ambil(1))["tagihan"]
+        self.assertEqual([(b["ke"], b["nomor"], b["qris"], [x["harga"] for x in b["tagihan"]]) for b in t["bayar"]],
+                         [("Raka", "0001234567", True, [9000, 24000])])
+        self.assertEqual((t["harus"], t["masuk"], t["sisa"], t["ke"]), (48000, 24000, 1, "Raka"))
+        self.assertRegex(t["nomor"], r"^TM-261223-\d+$")
+        self.assertEqual([(b["bulan"], b["total"]) for b in t["belanja"]][-2:], [("Nov", 9000), ("Des", 24000)])
+        self.assertEqual([(r["bulan"], r["status"]) for r in t["riwayat"]], [("Desember 2026", "belum"), ("November 2026", "belum")])
+
+        raka = (await self.ambil(2))["tagihan"]
+        self.assertEqual((raka["bayar"], raka["nomor"], raka["riwayat"]), ([], None, []))
+        self.assertEqual({p["nama"]: sum(x["harga"] for x in p["tagihan"]) for p in raka["piutang"]}, {"Andi": 33000, "Citra": 9000})
+
+        # Orang yang tidak punya utang tidak boleh melihat rekening atau QRIS siapa pun.
+        lain = await self.ambil(4)
+        self.assertNotIn("0001234567", json.dumps(lain))
+        for uid, pemilik, status in ((1, 2, 200), (4, 2, 404), (1, 3, 404), (2, 2, 404)):
+            async with self.c.get(f"{self.url}/qris/{pemilik}", params={"t": self.d.bot.kunci_web.buat(uid, tgl)}) as r:
+                self.assertEqual(r.status, status, (uid, pemilik))
+        async with self.c.get(self.url + "/qris/2", params={"t": "salah"}) as r:
+            self.assertEqual(r.status, 403)
+        db.tandai_lunas(tgl, 2, [1])
+        db.tandai_lunas("2026-11-30", 2, [1])
+        self.assertEqual((await self.ambil(1))["tagihan"]["bayar"], [])
 
     async def test_dibatasi(self):
         status = []

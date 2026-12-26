@@ -9,3 +9,9 @@
 *.db-*
 
 __pycache__/
+
+# Bahan update dan menu salinan dari Siggy, cukup di PC
+/miria/
+food-menus.json
+/naspad.txt
+/geprek.txt

@@ -384,6 +384,10 @@ class Database:
     def utang(self, uid: int) -> list[dict]:
         return [_pesanan(b) for b in self.kon.execute(UTANG + "AND p.user_id=? ORDER BY p.tgl", (uid,))]
 
+    def riwayat(self, uid: int) -> list[dict]:
+        """Semua pesanan orang ini yang sudah ditagih, terbaru dulu, termasuk yang sudah lunas."""
+        return [_pesanan(b) for b in self.kon.execute(PESANAN + "WHERE p.ditagih=1 AND p.user_id=? ORDER BY p.tgl DESC", (uid,))]
+
     def piutang(self, uid: int) -> list[dict]:
         return [_pesanan(b) for b in self.kon.execute(UTANG + "AND p.pembeli_id=? ORDER BY p.tgl, p.id", (uid,))]
 

@@ -79,6 +79,21 @@ def baca_katalog(berkas: Path) -> dict[str, dict[str, list]]:
     return katalog
 
 
+def baca_pilihan(berkas: Path) -> dict[str, list]:
+    """pilihan.json -> {menu: [{"nama": "Sambal", "pilihan": ["Dipisah", "Dicampur"], "hanya": ["ayam"]}]}. Boleh tidak ada."""
+    if not berkas.exists():
+        return {}
+    try:
+        isi = {m: v for m, v in json.loads(berkas.read_text(encoding="utf-8")).items() if not m.startswith("_")}
+        for menu, daftar in isi.items():
+            for p in daftar:
+                if not isinstance(p["nama"], str) or len(p["pilihan"]) < 2 or not isinstance(p.get("hanya", []), list):
+                    raise ValueError(f"pilihan di menu {menu} tidak lengkap")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise SystemExit(f"pilihan.json tidak bisa dibaca: {e}") from None
+    return isi
+
+
 def baca_libur(berkas: Path) -> dict[str, str]:
     """libur.txt -> {"2026-12-25": "Natal"}"""
     hasil = {}
@@ -118,6 +133,7 @@ class Pengaturan:
     folder_desain: Path = FOLDER / "desain"
     menu: list = field(default_factory=lambda: baca_menu(FOLDER / "menu.txt"))
     katalog: dict = field(default_factory=lambda: baca_katalog(FOLDER / "katalog.json"))
+    pilihan: dict = field(default_factory=lambda: baca_pilihan(FOLDER / "pilihan.json"))
     libur: dict = field(default_factory=lambda: baca_libur(FOLDER / "libur.txt"))
 
     @classmethod
