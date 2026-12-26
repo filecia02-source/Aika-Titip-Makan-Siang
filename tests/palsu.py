@@ -6,6 +6,7 @@ import types
 import warnings
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -127,6 +128,11 @@ class Saluran:
         return list(self.pesan.values())[-1].isi
 
 
+class Kunci(NamedTuple):
+    """Penanda berkas yang diupload lewat popup."""
+    id: str
+
+
 class Gambar:
     def __init__(self, tipe="image/png", size=1000, isi=b"\x89PNG\r\n\x1a\nqr"):
         self.content_type, self.size, self.isi = tipe, size, isi
@@ -170,6 +176,9 @@ class Respons:
             k = x.to_component_dict()
             assert len(k.get("label") or "") <= 45 and len(k.get("description") or "") <= 100
         for x in kolom_form(form):
+            if isinstance(x, discord.ui.FileUpload):
+                assert 1 <= (x.max_values or 1) <= 10
+                continue
             assert len(x.placeholder or "") <= 100
             if isinstance(x, discord.ui.Select):
                 periksa_pilihan(x.to_component_dict())
@@ -270,10 +279,15 @@ class Dunia:
         return i
 
     async def isi(self, uid, form, *nilai) -> Interaksi:
-        """Kirim form yang tadi dibuka, lewat pembaca form asli discord.py."""
-        i = Interaksi(self, uid)
-        form._refresh(i, [{"type": k.type.value, "custom_id": k.custom_id, "value": v, "values": [v]}
-                          for k, v in zip(kolom_form(form), nilai)], {})
+        """Kirim form yang tadi dibuka, lewat pembaca form asli discord.py. Berkas dan pilihan ganda ditulis sebagai list."""
+        i, kiriman, berkas = Interaksi(self, uid), [], {}
+        for k, v in zip(kolom_form(form), nilai):
+            banyak = v if isinstance(v, list) else [v]
+            if isinstance(k, discord.ui.FileUpload):
+                berkas = {Kunci(str(n)): g for n, g in enumerate(banyak)}
+                banyak = [x.id for x in berkas]
+            kiriman.append({"type": k.type.value, "custom_id": k.custom_id, "value": v, "values": banyak})
+        form._refresh(i, kiriman, berkas)
         await form.on_submit(i)
         return i
 
@@ -284,6 +298,11 @@ class Dunia:
         p.attachments = list(gambar)
         await self.bot.on_message(p)
         return s.akhir
+
+    async def kirim_bukti(self, uid) -> str:
+        """Kirim screenshot ke DM bot, lalu jawab pertanyaan 'ini untuk siapa'. Return jawaban bot."""
+        tanya = await self.kirim_gambar(uid, Gambar())
+        return (await self.klik(uid, tombol_di(tanya)["Ya, kirim buktinya"], di_dm=True)).teks
 
     async def nitip(self, uid, menu="Bakso", detail="1 porsi", tgl=None):
         f = (await self.klik(uid, f"nitip:{tgl or self.bot.hari_ini()}")).form

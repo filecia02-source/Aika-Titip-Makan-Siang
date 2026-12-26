@@ -35,7 +35,7 @@ AKSI = {
     "ambil": titipan.aksi_ambil, "orang": titipan.aksi_orang, "lepas": titipan.aksi_lepas, "lepas2": titipan.aksi_lepas2,
     "beres": titipan.aksi_beres, "rekening": titipan.aksi_rekening,
     "harga": tagihan.aksi_harga, "kirim": tagihan.aksi_kirim, "utang": tagihan.aksi_utang, "belum": tagihan.aksi_belum,
-    "tunai": tagihan.aksi_tunai, "bukti": tagihan.aksi_bukti, "terima": tagihan.aksi_terima, "tolak": tagihan.aksi_tolak,
+    "transfer": tagihan.aksi_transfer, "tunai": tagihan.aksi_tunai, "bukti": tagihan.aksi_bukti, "terima": tagihan.aksi_terima, "tolak": tagihan.aksi_tolak,
     "lunasi": tagihan.aksi_lunasi, "lunasi2": tagihan.aksi_lunasi2,
     "qrishapus": tagihan.aksi_qrishapus,
 }
@@ -52,7 +52,8 @@ class NitipBot(discord.Client):
         self.kunci_web = web.Kunci(atur.folder_data / ".web_secret")
         self.alamat_web: str | None = None
         self.jadwal = jadwal.Jadwal(self)
-        self.panel_siap = False  # pesan standby diperiksa sekali tiap bot menyala
+        self.panel_siap = False  # pesan standby diperiksa sekali tiap bot menyala, dan setelah titipan ditutup
+        self.panel_turun = False  # True = kirim ulang di paling bawah, supaya tidak tenggelam
         self._web = None
         self._dm_terakhir: dict[int, float] = {}
         pasang_perintah(self.tree, atur.mode_tes)

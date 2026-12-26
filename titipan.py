@@ -317,7 +317,7 @@ def belum_buka(bot) -> str:
 
 
 def isi_panel(bot) -> dict:
-    """Pesan tetap di tiap channel. Tombolnya tanpa tanggal, jadi selalu berlaku untuk hari ini."""
+    """Pesan tetap di channel nitip. Tombolnya tanpa tanggal, jadi selalu berlaku untuk hari ini."""
     a = bot.atur
     teks = (f"**Titip makan siang** 🍱\n"
             f"• **Nitip**: pilih menu dan tulis pesananmu. Buka tiap hari{' kerja' if a.libur_weekend else ''} "
@@ -332,33 +332,31 @@ def isi_panel(bot) -> dict:
 
 
 async def pasang_panel(bot) -> None:
-    """Pastikan tiap channel yang diatur punya satu pesan standby. Yang sudah ada cukup diperbarui."""
+    """Satu pesan standby di channel nitip. Yang sudah ada cukup diperbarui, kecuali perlu dipindah ke paling bawah."""
     if bot.panel_siap:
         return
-    a, lama, tujuan, hilang = bot.atur, bot.db.panel(), {}, []
-    for nama in dict.fromkeys((a.channel_nitip, a.channel_rekap, a.channel_tagihan or a.channel_rekap)):
-        saluran = bot.saluran(nama)
-        if saluran:
-            tujuan[saluran.id] = saluran
-        else:
-            hilang.append(nama)
-    for cid, saluran in tujuan.items():
-        if cid in lama:
-            try:
-                await bot.pesan(cid, lama[cid]).edit(**isi_panel(bot))
-                continue
-            except discord.NotFound:
-                pass  # dihapus orang: kirim lagi
-        bot.db.simpan_panel(cid, (await saluran.send(**isi_panel(bot))).id)
-    if hilang:
-        raise RuntimeError(f"Channel {', '.join(hilang)} tidak ketemu")
-    for cid in lama.keys() - tujuan.keys():  # channelnya sudah diganti di .env
+    lama, saluran = bot.db.panel(), bot.saluran(bot.atur.channel_nitip)
+    if saluran is None:
+        raise RuntimeError(f"Channel {bot.atur.channel_nitip} tidak ketemu")
+    buang = {cid: mid for cid, mid in lama.items() if cid != saluran.id}  # dari channel lain
+    mid, baru = lama.get(saluran.id), bot.panel_turun or bool(buang)
+    if mid and not baru:
         try:
-            await bot.pesan(cid, lama[cid]).delete()
+            await bot.pesan(saluran.id, mid).edit(**isi_panel(bot))
+        except discord.NotFound:
+            mid = None  # dihapus orang: kirim lagi
+    if baru or not mid:
+        bot.db.simpan_panel(saluran.id, (await saluran.send(**isi_panel(bot), silent=True)).id)
+        if mid:
+            buang[saluran.id] = mid
+    for cid, m in buang.items():
+        try:
+            await bot.pesan(cid, m).delete()
         except discord.HTTPException as e:
             log.warning("Pesan standby lama di %s tidak bisa dihapus: %s", cid, e)
-        bot.db.hapus_panel(cid)
-    bot.panel_siap = True
+        if cid != saluran.id:
+            bot.db.hapus_panel(cid)
+    bot.panel_siap, bot.panel_turun = True, False
 
 
 # ================= buka & tutup =================
@@ -423,6 +421,7 @@ async def kirim_rekap(bot, tgl: str) -> None:
             await kirim_rekap_satu(bot, saluran, tgl, uid, isi)
             bot.db.pasang_tanda(kunci)
         bot.db.tandai_rekap(tgl)
+        bot.panel_siap, bot.panel_turun = False, True  # jadwal memasangnya lagi di bawah rekap
     for uid, _ in kelompok:
         if uid:
             await kirim_belanja(bot, tgl, uid)

@@ -49,7 +49,7 @@ Klik **Nitip / Ubah**. Pilih menu, isi pesanan, dan batal nitip semuanya ada di 
 
 ![Nitip lewat Discord](docs/gambar/02-nitip.png)
 
-Selain pesan harian, tiap channel yang diatur di `.env` punya satu pesan standby. Tombolnya selalu berlaku untuk hari ini. Kalau terhapus, bot memasangnya lagi waktu dinyalakan.
+Selain pesan harian, ada satu pesan standby di channel nitip. Tombolnya selalu berlaku untuk hari ini. Setelah titipan ditutup, pesan ini pindah ke bawah rekap supaya tidak tenggelam. Kalau terhapus, bot memasangnya lagi waktu dinyalakan.
 
 ![Pesan standby](docs/gambar/15-pesan-standby.png)
 
@@ -85,7 +85,7 @@ Semua invoice masuk ke satu channel. Kiri: masih ada yang belum bayar. Kanan: lu
 
 ### 8. Bukti transfer sampai lunas
 
-Penitip mengirim screenshot ke DM bot. Bot meneruskannya ke pembeli, dan statusnya jadi lunas setelah pembeli klik **Terima**.
+Klik **Sudah transfer** di DM tagihan atau di channel invoice, lalu upload screenshotnya. Bot meneruskannya ke pembeli yang bersangkutan, dan statusnya jadi lunas setelah pembeli klik **Terima**. Utang ke beberapa orang dibayar satu per satu, lewat tagihannya masing-masing atau `/utang`.
 
 ![Bukti transfer sampai lunas](docs/gambar/08-bukti-dan-konfirmasi.png)
 
@@ -130,7 +130,7 @@ Di laptop:
 | 09:00 | Pesan titipan muncul. Klik **Nitip / Ubah** untuk memesan, **Aku yang beli** untuk jadi pembeli |
 | 11:40 | Titipan ditutup. Rekap masuk channel, daftar belanja masuk DM tiap pembeli |
 | Setelah beli | Pembeli klik **Isi harga**, cek totalnya, lalu **Kirim tagihan** |
-| Bayar | Kirim screenshot transfer ke DM bot, atau klik **Bayar tunai** |
+| Bayar | Klik **Sudah transfer** lalu upload screenshotnya, atau klik **Bayar tunai** |
 | Konfirmasi | Pembeli klik **Terima** atau **Tolak** di DM |
 
 ### Lebih dari satu pembeli

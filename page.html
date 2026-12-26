@@ -644,7 +644,7 @@ function gambarBayar(){
       ${caraBayar(o, i)}
       <details ${i ? "" : "open"}><summary>Rincian ${o.tagihan.length} tagihan</summary>${daftarTagihan(o.tagihan)}</details></article>`).join("")}
       ${t.contoh ? `<p class="awasrek">Semua nama dan nomor di atas cuma contoh. Jangan ditransfer.</p>` : ""}
-      <p class="cara">Sudah transfer? Kirim screenshot buktinya ke DM bot di Discord. Bayar tunai juga bisa, tekan <b>Bayar tunai</b> di DM itu.</p>`;
+      <p class="cara">Sudah transfer? Buka tagihanmu di Discord, klik <b>Sudah transfer</b>, lalu upload screenshotnya. Bayar tunai juga bisa, klik <b>Bayar tunai</b>.</p>`;
     if (el._html !== html) el.innerHTML = el._html = html;
   }
   const b = t?.belanja || [], maks = Math.max(1, ...b.map(x => x.total)), ribu = n => n ? Math.round(n / 1000) + "rb" : "0";

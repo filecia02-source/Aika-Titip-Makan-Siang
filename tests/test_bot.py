@@ -271,25 +271,44 @@ class TesPanel(Kasus):
         self.d.nyalakan()
         self.d.bot.panel_siap = False
 
-    async def test_satu_per_channel_dan_tidak_dobel(self):
+    async def test_hanya_di_channel_nitip_dan_tidak_dobel(self):
         d = self.d
         d.jam(8)
         for _ in range(2):
             self.nyalakan()
             await d.detak(); await d.detak()
-            for s in (d.umum, d.rekap, d.invoice):
-                self.assertEqual(len(s.pesan), 1, s.name)
-        d.invoice.pesan.clear()  # dihapus orang
+            self.assertEqual([len(s.pesan) for s in (d.umum, d.rekap, d.invoice)], [1, 0, 0])
+        d.umum.pesan.clear()  # dihapus orang
         self.nyalakan(); await d.detak()
-        self.assertEqual(len(d.invoice.pesan), 1)
-        d.atur.channel_tagihan = ""
+        self.assertEqual(len(d.umum.pesan), 1)
+
+    async def test_yang_di_channel_lain_dibersihkan(self):
+        """Dulu tiap channel punya satu. Sekarang sisanya dihapus, dan yang di channel nitip pindah ke paling bawah."""
+        d = self.d
+        d.jam(8)
+        for s in (d.umum, d.invoice):
+            d.db.simpan_panel(s.id, (await s.send("standby lama")).id)
+        await d.umum.send("obrolan")
         self.nyalakan(); await d.detak()
         self.assertFalse(d.invoice.pesan)
+        self.assertEqual([p.isi["content"].split("\n")[0] for p in d.umum.pesan.values()], ["obrolan", "**Titip makan siang** 🍱"])
+        self.assertEqual(list(d.db.panel()), [d.umum.id])
+
+    async def test_pindah_ke_bawah_setelah_tutup(self):
+        d = self.d
+        d.atur.channel_rekap = d.umum.name
+        d.jam(8); self.nyalakan(); await d.detak()
+        d.jam(9); await d.detak()
+        await d.nitip(1)
+        self.assertNotIn("Rekeningku", tombol_di(d.umum.akhir))  # titipan hari ini lebih baru
+        d.jam(11, 40); await d.detak(); await d.detak(); await d.detak()
+        self.assertIn("Rekeningku", tombol_di(d.umum.akhir))
+        self.assertEqual(sum("Rekeningku" in tombol_di(p.isi) for p in d.umum.pesan.values()), 1)
 
     async def test_tinggal_klik(self):
         d = self.d
         d.jam(8); self.nyalakan(); await d.detak()
-        t = tombol_di(d.invoice.akhir)
+        t = tombol_di(d.umum.akhir)
         self.assertIn("belum dibuka", (await d.klik(1, t["Nitip"])).teks)
         self.assertIn("belum dibuka", (await d.klik(1, t["Aku yang beli"])).teks)
         d.jam(9); await d.detak()
@@ -303,10 +322,10 @@ class TesPanel(Kasus):
 
     async def test_channel_hilang_tidak_menghalangi_yang_lain(self):
         d = self.d
-        d.atur.channel_tagihan = "salah"
+        d.atur.channel_nitip = "salah"
         d.jam(8); self.nyalakan(); await d.detak()
-        self.assertEqual((len(d.umum.pesan), len(d.rekap.pesan)), (1, 1))
         self.assertIn("salah tidak ketemu", d.kabar_admin[0])
+        self.assertTrue(list((d.atur.folder_data / "cadangan").iterdir()))  # langkah lain tetap jalan
 
 
 class TesTagihan(Kasus):
@@ -321,13 +340,15 @@ class TesTagihan(Kasus):
         for x in ("sudah siap", "Total: **Rp20.000**", "Dibeliin: <@3>", "`1234567890`"):
             self.assertIn(x, dm.isi["content"])
         # transfer -> tolak -> kirim ulang -> terima
-        self.assertIn("diteruskan", (await d.kirim_gambar(1, Gambar()))["content"])
+        self.assertIn("Rp20.000** ke <@3>", (await d.kirim_gambar(1, Gambar()))["content"])
+        self.assertEqual(d.status(t)[1], "belum")  # belum dikirim sebelum dijawab
+        self.assertIn("diteruskan", await d.kirim_bukti(1))
         self.assertEqual(d.status(t)[1], "menunggu")
         self.assertEqual(d.dm(3).akhir["files"], ["berkas"])
         await d.klik(3, tombol_di(d.dm(3).akhir)["Tolak"], di_dm=True)
         self.assertEqual(d.status(t)[1], "belum")
         self.assertIn("ditolak", d.dm(1).akhir["content"])
-        await d.kirim_gambar(1, Gambar())
+        await d.kirim_bukti(1)
         await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
         self.assertEqual(d.status(t)[1], "lunas")
         import tagihan
@@ -339,7 +360,7 @@ class TesTagihan(Kasus):
         await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
         self.assertEqual(set(d.status(t).values()), {"lunas"})
         self.assertIn("Lunas semua", d.rekap.akhir["embed"].fields[0].name)
-        self.assertNotIn("Bayar", tombol_di(d.rekap.akhir))
+        self.assertNotIn("Sudah transfer", tombol_di(d.rekap.akhir))
 
     async def test_harga_wajib_lengkap_dan_yang_terbaca_disimpan(self):
         d, t = self.d, "2026-12-23"
@@ -387,7 +408,7 @@ class TesTagihan(Kasus):
     async def test_restart_saat_menunggu(self):
         d = self.d
         t = await d.sampai_ditagih()
-        await d.kirim_gambar(1, Gambar())
+        await d.kirim_bukti(1)
         d.nyalakan()
         self.assertEqual(d.db.bereskan_bayar_gantung(), 0)
         await d.detak()
@@ -405,7 +426,7 @@ class TesTagihan(Kasus):
         d = self.d
         t = await d.sampai_ditagih()
         d.dm(3).tolak = galat()
-        self.assertIn("Gagal", (await d.kirim_gambar(1, Gambar()))["content"])
+        self.assertIn("Gagal", await d.kirim_bukti(1))
         self.assertEqual(d.status(t)[1], "belum")
         await d.klik(3, f"lunasi2:{t}", ["1", "2"])
         self.assertEqual(set(d.status(t).values()), {"lunas"})
@@ -451,6 +472,44 @@ class TesTagihan(Kasus):
         await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
         self.assertEqual((d.status(a)[1], d.status(b)[1]), ("lunas", "lunas"))
 
+    async def test_bayar_dari_popup(self):
+        d = self.d
+        a = await d.sampai_ditagih()
+        dm = tombol_di(d.dm(1).akhir)
+        f = (await d.klik(1, dm["Sudah transfer"], di_dm=True)).form
+        self.assertEqual(len(kolom_form(f)), 1)  # cuma satu tagihan: tinggal upload
+        n = len(d.dm(3).pesan)
+        self.assertIn("harus gambar", (await d.isi(1, f, [Gambar("text/html")])).teks)
+        self.assertIn("10 MB", (await d.isi(1, f, [Gambar(size=11 * 1024 * 1024)])).teks)
+        self.assertEqual((d.status(a)[1], len(d.dm(3).pesan)), ("belum", n))
+        self.assertIn("diteruskan", (await d.isi(1, f, [Gambar(), Gambar()])).teks)
+        self.assertEqual((d.status(a)[1], d.dm(3).akhir["files"]), ("menunggu", ["berkas", "berkas"]))
+        self.assertIn("sedang menunggu", (await d.isi(1, f, [Gambar()])).teks)  # popup lama dikirim lagi
+        self.assertIn("menunggu", (await d.klik(1, dm["Sudah transfer"], di_dm=True)).teks)
+        await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
+        self.assertIn("sudah lunas", (await d.klik(1, dm["Bayar tunai"], di_dm=True)).teks)
+        kartu = tombol_di(d.rekap.akhir)
+        self.assertIn("tidak punya tagihan", (await d.klik(9, kartu["Sudah transfer"])).teks)
+        self.assertIn("diteruskan", (await d.klik(2, kartu["Bayar tunai"])).teks)
+
+    async def test_popup_pilih_beberapa_hari(self):
+        d = self.d
+        a = await d.sampai_ditagih()
+        d.jam(9, 0, 24)
+        b = await d.sampai_ditagih()
+        d.jam(9, 0, 25)
+        c = await d.sampai_ditagih()
+        f = (await d.klik(1, tombol_di(d.rekap.akhir)["Sudah transfer"])).form
+        self.assertEqual([(o.value, o.default) for o in kolom_form(f)[0].options], [(a, False), (b, False), (c, True)])
+        await d.isi(1, f, [a, c], [Gambar()])
+        self.assertEqual([d.status(t)[1] for t in (a, b, c)], ["menunggu", "belum", "menunggu"])
+        self.assertIn("Rp40.000", d.dm(3).akhir["content"])
+        # tunai juga ditanya dulu kalau tagihannya lebih dari satu, supaya tidak semuanya ikut terkirim
+        f = (await d.klik(2, "tunai:3")).form
+        self.assertTrue(all(o.default for o in kolom_form(f)[0].options))
+        await d.isi(2, f, [b])
+        self.assertEqual([d.status(t)[2] for t in (a, b, c)], ["belum", "menunggu", "belum"])
+
     async def test_gambar_yang_tidak_perlu_diteruskan(self):
         d = self.d
         self.assertIn("tidak punya tagihan", (await d.kirim_gambar(9, Gambar()))["content"])
@@ -467,6 +526,21 @@ class TesTagihan(Kasus):
         self.assertIn("Rp20.000", i.teks)
         self.assertIn("belum bayar ke kamu", (await d.klik(3, "utang")).teks)
         self.assertIn("<@2>: Rp15.000", (await d.klik(1, "belum")).teks)
+
+    async def test_utang_ke_beberapa_orang(self):
+        d = self.d
+        d.bot.alamat_web = "http://contoh"
+        a = await d.sampai_ditagih(pembeli=3)
+        d.jam(9, 0, 24)
+        b = await d.sampai_ditagih(pembeli=2)
+        isi = (await d.klik(1, "utang")).jawaban[-1]
+        t = tombol_di(isi)
+        self.assertEqual(list(t), ["Transfer ke Orang3 (Rp20.000)", "Tunai ke Orang3", "Transfer ke Orang2 (Rp20.000)", "Tunai ke Orang2"])
+        self.assertEqual([len(x["components"]) for x in isi["view"].to_components()], [2, 2, 1])  # sebaris per orang, lalu link web
+        n = len(d.dm(3).pesan)
+        await d.isi(1, (await d.klik(1, t["Transfer ke Orang2 (Rp20.000)"])).form, [Gambar()])
+        self.assertEqual((d.status(a)[1], d.status(b)[1], len(d.dm(3).pesan)), ("belum", "menunggu", n))
+        self.assertIn("bukti transfer", d.dm(2).akhir["content"])
 
     async def test_pembeli_tidak_bisa_diganti_setelah_ditagih(self):
         d = self.d
@@ -552,7 +626,7 @@ class TesBanyakPembeli(Kasus):
         self.assertIn("Rp60.000", kartu[12].fields[0].value)
         # bukti transfer sampai ke pembeli yang benar
         n = len(d.dm(12).pesan)
-        await d.kirim_gambar(1, Gambar())
+        await d.kirim_bukti(1)
         self.assertEqual(len(d.dm(12).pesan), n)
         await d.klik(11, tombol_di(d.dm(11).akhir)["Terima"], di_dm=True)
         self.assertEqual((d.status(t)[1], d.status(t)[3]), ("lunas", "belum"))
@@ -688,7 +762,7 @@ class TesQris(Kasus):
         dm = d.dm(1).akhir
         self.assertIn("QRIS", dm["content"])
         self.assertEqual(dm["files"][0].fp.read(), Gambar().isi)
-        self.assertIn("klik **Bayar**", d.rekap.akhir["embed"].description)
+        self.assertIn("klik **Lihat QRIS**", d.rekap.akhir["embed"].description)
         self.assertEqual(len((await d.klik(1, "utang")).jawaban[-1]["files"]), 1)
         await tagihan.ingatkan(d.bot, 1)
         self.assertEqual(len(d.dm(1).akhir["files"]), 1)
@@ -953,10 +1027,10 @@ class TesModeTes(Kasus):
         d = self.d
         t = await d.sampai_ditagih()
         d.db.simpan_qris(3, "png", b"x")
-        await d.kirim_gambar(1, Gambar())
+        await d.kirim_bukti(1)
         terima_lama = tombol_di(d.dm(3).akhir)["Terima"]
         dm_lama, kartu_lama = d.dm(2).akhir, d.rekap.akhir
-        self.assertIn("Kirim", dm_lama["content"])
+        self.assertIn("klik tombol", dm_lama["content"])
         kabar = await self.ulang()
         self.assertIn("3 titipan lama dihapus", kabar)
         self.assertIn("nitip-tutup", kabar)  # sudah lewat 11:40
@@ -981,7 +1055,7 @@ class TesModeTes(Kasus):
         self.assertIn("Rekap", d.rekap.akhir["embed"].title)
         await d.isi(3, (await d.klik(3, f"harga:{t}")).form, "1. a = 5k\n2. b = 6k\n3. c = 7k")
         await d.klik(3, f"kirim:{t}")
-        await d.kirim_gambar(1, Gambar())
+        await d.kirim_bukti(1)
         self.assertNotEqual(tombol_di(d.dm(3).akhir)["Terima"], terima_lama)
         self.assertIn("tidak berlaku", (await d.klik(3, terima_lama, di_dm=True)).teks)
         self.assertEqual(d.status(t)[1], "menunggu")

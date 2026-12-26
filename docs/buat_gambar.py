@@ -174,6 +174,9 @@ def form(f, *nilai, buka=0) -> str:
         h += f'<label>{html.escape(l["label"])}{" <s>*</s>" if k.get("required") else ""}</label>'
         if l.get("description"):
             h += f'<div class="ket">{html.escape(l["description"])}</div>'
+        if k["type"] == 19:
+            h += '<div class="kolom kosong">📎 Pilih gambar dari galeri</div>'
+            continue
         if k["type"] == 3:
             h += daftar_pilihan({**k, "placeholder": next((o["label"] for o in k["options"] if o["value"] == v), k["placeholder"])}, buka, (v,))
             continue
@@ -262,7 +265,7 @@ async def adegan_discord() -> dict[str, str]:
     d.admin.add(9)
     d.bot.alamat_web = "http://contoh"
     try:
-        g["15-pesan-standby"] = kanal("invoice", pesan(titipan.isi_panel(d.bot)), lebar=700)
+        g["15-pesan-standby"] = kanal("titip-makan", pesan(titipan.isi_panel(d.bot)), lebar=700)
         await d.detak()
         d.jam(9, 20)
         f = (await d.klik(2, f"nitip:{HARI}")).form
@@ -321,16 +324,17 @@ async def adegan_discord() -> dict[str, str]:
         await d.klik(6, f"kirim:{HARI}:6")
 
         tagih = d.dm(1).akhir
-        await d.kirim_gambar(1, Gambar())
-        terus, minta = d.dm(1).akhir, d.dm(3).akhir
+        upload = (await d.klik(1, tombol_di(tagih)["Sudah transfer"], di_dm=True)).form
+        terus = await d.isi(1, upload, [Gambar()])
+        minta = d.dm(3).akhir
         invoice_awal = next(p for p in d.invoice.pesan.values() if "Citra" in p.isi["embed"].title)
         awal = dict(invoice_awal.isi)
         utang = await d.ketik(4, "utang")
         belum = await d.klik(9, "belum")
         i = await d.klik(3, tombol_di(minta)["Terima"], di_dm=True)
-        g["08-bukti-dan-konfirmasi"] = dm(1, pesan(tagih, "12.41"), pesan({}, "12.50", siapa=1, bukti="Rp20.000"), pesan(terus, "12.50"),
-                                          pesan(d.dm(1).akhir, "12.52"), lebar=500) \
-            + dm(3, pesan({**minta, "files": None}, "12.50", bukti="Rp20.000"), pesan({**gabung(i), "files": None}, "12.52", bukti="Rp20.000"), lebar=500)
+        g["08-bukti-dan-konfirmasi"] = dm(1, pesan(tagih, "12.41"), pesan(gabung(terus), "12.50", pribadi=True), pesan(d.dm(1).akhir, "12.52"), lebar=460) \
+            + layar("Klik Sudah transfer", form(upload), lebar=400) \
+            + dm(3, pesan({**minta, "files": None}, "12.50", bukti="Rp20.000"), pesan({**gabung(i), "files": None}, "12.52", bukti="Rp20.000"), lebar=460)
         await d.klik(3, f"lunasi2:{HARI}", ["4"])
         g["07-invoice"] = kanal("invoice", pesan(awal, "12.41"), lebar=540) + kanal("invoice", pesan(invoice_awal.isi, "12.41"), lebar=540)
         g["10-tagihanku"] = kanal("titip-makan", perintah(4, "/utang"), pesan(gabung(utang), "13.00", pribadi=True), lebar=520) \
