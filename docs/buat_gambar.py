@@ -349,10 +349,12 @@ async def adegan_discord() -> dict[str, str]:
         await d.detak()
         d.jam(9, 20)
         f = (await d.klik(2, f"nitip:{HARI}")).form
-        isian = ("m:Nasi Padang Belakang Alfamart", "Rendang", "", "kuah dipisah")
+        isian = ("m:Nasi Padang Belakang Alfamart", "", "", "kuah dipisah")
         jadi = await d.isi(2, f, *isian)
-        g["fitur-nitip"] = layar("1. Pilih menu", form(f, isian[0], buka=7), lebar=440) \
-            + layar("2. Isi pesanan, lalu Kirim", form(f, *isian), pesan(gabung(jadi), "09.20", pribadi=True), lebar=440)
+        pilih = await d.klik(2, f"lauk:{HARI}:0", ["Rendang"])
+        g["fitur-nitip"] = layar("1. Pilih tempat, lalu Kirim", form(f, *isian, buka=7), lebar=440) \
+            + layar("2. Pilih menunya", pesan(gabung(jadi), "09.20", pribadi=True, buka=6, pilih=("Rendang",)),
+                    pesan(gabung(pilih), "09.20", pribadi=True), lebar=440)
 
         d.pesan_web(1, "Geprek Bunkan", {"Nasi Geprek Dada": 1, "Es Teh Manis": 1})
         d.pesan_web(4, "Geprek Bunkan", {"Nasi Geprek Sayap": 1, "Tempe Goreng": 1}, catatan="sambel dipisah")

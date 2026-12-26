@@ -559,7 +559,7 @@ class FormNitip(Form):
         if atas:
             self.add_item(discord.ui.TextDisplay("\n".join(atas)))
         for label, ket, x in (("Mau makan apa?", None, self.menu),
-                              ("Pesan apa?", "Tulis seperti nama di menu supaya harganya terisi. Pisahkan pakai koma.", self.detail),
+                              ("Pesan apa?", "Boleh kosong, menunya bisa dipilih setelah Kirim. Lain-lain wajib diisi.", self.detail),
                               ("Warung / resto (opsional)", None, self.resto), ("Catatan (opsional)", None, self.catatan)):
             self.add_item(discord.ui.Label(text=label, description=ket, component=x))
 
@@ -587,10 +587,50 @@ async def simpan_form(i, tgl: str, isi: dict):
         return await balas(i, "Kalau pilih **Lain-lain**, tulis dulu mau nitip apa ya ✍️")
     if not bot.db.simpan_pesanan(tgl, uid, isi, bot.sekarang().isoformat()):
         return await balas(i, "Yah, titipan sudah ditutup.")
-    link = bot.link_web(uid, tgl) if isi["menu"] in bot.atur.katalog else None
+    await balas(i, *isi_dicatat(bot, tgl, uid, "Titipan kamu diubah" if lama else "Sip, titipan kamu dicatat"))
+    await segarkan_harian(bot, tgl)
+
+
+def daftar_lauk(bot, menu: str) -> list[list]:
+    return [x for daftar in bot.atur.katalog.get(menu, {}).values() for x in daftar]
+
+
+def isi_dicatat(bot, tgl: str, uid: int, kepala: str) -> tuple[str, discord.ui.View | None]:
+    """Jawaban setelah nitip, dengan pilihan menu dan harganya. Satu pilihan Discord maksimal 25 baris, jadi dibagi."""
     p = bot.db.pesanan(tgl, uid)
-    await balas(i, f"{'Titipan kamu diubah' if lama else 'Sip, titipan kamu dicatat'} 🙏\n> {aman(isi_pesanan(p))} · {teks_harga(p)}",
-                wadah(discord.ui.Button(label="Pilih lauk satu-satu", emoji="🌐", url=link)) if link else None)
+    semua, punya = daftar_lauk(bot, p["menu"]), {x["nama"] for x in p["item"]}
+    teks, isi = f"{kepala} 🙏\n> {aman(isi_pesanan(p))} · {teks_harga(p)}", []
+    if len(semua) > 1:
+        for n in range(0, min(len(semua), 100), 25):
+            s = pilihan("Pilih menunya…" if not n else "Menu lainnya…", f"lauk:{tgl}:{n}", [
+                discord.SelectOption(label=nama, value=nama, description=rupiah(harga), default=nama in punya)
+                for nama, harga in semua[n:n + 25]], 25)
+            s.min_values = 0  # boleh dikosongkan lagi
+            isi.append(s)
+        if not p["item"]:
+            teks += "\nPilih menunya di bawah supaya harganya terisi."
+    link = bot.link_web(uid, tgl) if semua else None
+    if link:
+        isi.append(discord.ui.Button(label="Pilih lauk satu-satu", emoji="🌐", url=link))
+    return teks, wadah(*isi) if isi else None
+
+
+async def aksi_lauk(i: discord.Interaction, isi: str):
+    """Menu dipilih dari jawaban setelah nitip. Pilihan di bagian lain dan jumlahnya tidak berubah."""
+    bot, uid, (tgl, _, awal) = i.client, i.user.id, isi.partition(":")
+    p, nilai = bot.db.pesanan(tgl, uid), i.data["values"]
+    bagian = dict(daftar_lauk(bot, p["menu"])[int(awal):int(awal) + 25]) if p else {}
+    if not bagian or not set(nilai) <= bagian.keys():
+        return await i.response.edit_message(content="Pilihan ini sudah tidak berlaku. Klik **Nitip / Ubah** lagi ya.", view=None)
+    lama = {x["nama"]: x for x in p["item"]}
+    item = [x for x in p["item"] if x["nama"] not in bagian or x["nama"] in nilai] \
+        + [{"nama": n, "qty": 1, "harga": bagian[n]} for n in nilai if n not in lama]
+    kata = [set(re.findall(r"\w+", n.lower())) for n in nilai]  # "geprek dada" tidak perlu lagi setelah menunya dipilih
+    detail = ", ".join(x for x in map(str.strip, p["detail"].split(",")) if not any(set(re.findall(r"\w+", x.lower())) <= k for k in kata))
+    if not bot.db.simpan_pesanan(tgl, uid, {**p, "item": item, "detail": detail}, bot.sekarang().isoformat()):
+        return await i.response.edit_message(content="Yah, titipan sudah ditutup.", view=None)
+    teks, view = isi_dicatat(bot, tgl, uid, "Sip, titipan kamu dicatat")
+    await i.response.edit_message(content=teks, view=view)
     await segarkan_harian(bot, tgl)
 
 

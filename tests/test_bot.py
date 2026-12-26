@@ -575,6 +575,36 @@ class TesTagihan(Kasus):
             self.assertEqual("menyusul" in d.dm(3).akhir["embed"].footer.text, ada)
         self.assertIn("· harga menyusul", (await d.nitip(1, "Bakso", "nasi putih")).teks)  # Bakso contoh tidak punya daftar harga
 
+    async def test_pilih_menu_setelah_nitip(self):
+        from pengaturan import FOLDER, baca_katalog, baca_menu
+        d = self.d = Dunia(menu=baca_menu(FOLDER / "menu.txt"), katalog=baca_katalog(FOLDER / "katalog.json"))
+        self.addCleanup(d.bubar)
+        T = "2026-12-23"
+        await d.detak()
+        for u, (_, menu) in enumerate(d.atur.menu, 1):  # jawaban tiap tempat muat di Discord (diperiksa palsu.periksa)
+            await d.nitip(u, menu, "")
+        i = await d.nitip(1, "Geprek Jo", "")
+        self.assertIn("harga menyusul", i.teks)
+        self.assertEqual([o["description"] for o in semua_komponen(i.jawaban[-1])[1]["options"]], ["Rp11.000", "Rp13.000", "Rp11.000"])
+        i = await d.klik(1, f"lauk:{T}:0", ["Nasi double"])
+        self.assertIn("Geprek Jo: Nasi double · ±Rp13.000", i.teks)
+        self.assertIn("harga menyusul", (await d.klik(1, f"lauk:{T}:0", [])).teks)
+
+        await d.nitip(1, "Mixue", "")  # lebih dari 25 menu: dua pilihan yang tidak saling menghapus
+        semua = titipan.daftar_lauk(d.bot, "Mixue")
+        await d.klik(1, f"lauk:{T}:0", [semua[0][0]])
+        i = await d.klik(1, f"lauk:{T}:25", [semua[30][0]])
+        self.assertIn(f"±{titipan.rupiah(semua[0][1] + semua[30][1])}", i.teks)
+        self.assertIn("tidak berlaku", (await d.klik(1, f"lauk:{T}:0", ["Nasi double"])).teks)  # sudah ganti tempat
+
+        await d.nitip(1, "Geprek Bunkan", "2x es teh, geprek dada, kuah dipisah")
+        i = await d.klik(1, f"lauk:{T}:0", ["Es Teh Manis", "Nasi Geprek Dada"])
+        self.assertIn("2x Es Teh Manis, Nasi Geprek Dada, kuah dipisah · ±Rp26.000", i.teks)
+        d.jam(11, 40)
+        await d.detak()
+        self.assertIn("sudah ditutup", (await d.klik(1, f"lauk:{T}:0", ["Es Jeruk"])).teks)
+        self.assertIn("tidak berlaku", (await d.klik(99, f"lauk:{T}:0", ["Es Jeruk"])).teks)
+
     async def bayar(self, uid) -> dict:
         i = Interaksi(self.d, uid)
         await self.d.bot.tree.get_command("bayar").callback(i)
