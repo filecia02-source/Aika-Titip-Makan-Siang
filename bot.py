@@ -31,7 +31,7 @@ PORT_KUNCI = 48917  # dipegang selama bot jalan, supaya tidak ada dua bot menyal
 
 # custom_id "t:<aksi>:<isi>" -> fungsi(interaksi, isi)
 AKSI = {
-    "nitip": titipan.aksi_nitip, "lauk": titipan.aksi_lauk, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara,
+    "nitip": titipan.aksi_nitip, "tempat": titipan.aksi_tempat, "batal": titipan.aksi_batal, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara,
     "ambil": titipan.aksi_ambil, "orang": titipan.aksi_orang, "lepas": titipan.aksi_lepas, "lepas2": titipan.aksi_lepas2,
     "beres": titipan.aksi_beres, "rekening": titipan.aksi_rekening,
     "harga": tagihan.aksi_harga, "kirim": tagihan.aksi_kirim, "utang": tagihan.aksi_utang, "belum": tagihan.aksi_belum,

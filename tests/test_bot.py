@@ -59,12 +59,14 @@ class TesHarian(Kasus):
         self.assertTrue(d.umum.akhir["allowed_mentions"].everyone)
         await d.nitip(1)
         self.assertIn("🥣 Bakso\n-# 1 orang\n<@1> — 1 porsi", teks_kartu(d.umum.akhir))
-        batal = (await d.klik(1, "nitip:2026-12-23")).form
+        f = (await d.klik(1, "nitip:2026-12-23:Bakso")).form
         d.jam(11, 40); await d.detak(); await d.detak()
         self.assertEqual(len(d.rekap.pesan), 1)
         self.assertNotIn("Nitip / Ubah", tombol_di(d.umum.akhir))
         self.assertIn("ditutup", (await d.klik(1, "nitip:2026-12-23")).teks)
-        self.assertIn("ditutup", (await d.isi(1, batal, "batal")).teks)  # popup dibuka sebelum tutup
+        self.assertIn("ditutup", (await d.isi(1, f, "2 porsi", "")).teks)  # popup dibuka sebelum tutup
+        for aksi in ("tempat:2026-12-23:Bakso", "batal:2026-12-23"):  # daftar tempat dibuka sebelum tutup
+            self.assertIn("ditutup", (await d.klik(1, aksi)).teks)
         self.assertTrue(d.db.pesanan("2026-12-23", 1))
 
     async def test_ubah_dan_batal(self):
@@ -75,7 +77,8 @@ class TesHarian(Kasus):
         self.assertIn("diubah", i.teks)
         self.assertNotIn("@everyone", teks_kartu(d.umum.akhir))
         self.assertEqual(len(d.db.pesanan_hari("2026-12-23")), 1)
-        await d.isi(1, (await d.klik(1, "nitip:2026-12-23")).form, "batal")
+        i = await d.klik(1, tombol_di((await d.klik(1, "nitip:2026-12-23")).jawaban[-1])["Batal nitip"])
+        self.assertIn("dibatalkan", i.teks)
         self.assertFalse(d.db.pesanan_hari("2026-12-23"))
 
     async def test_libur_dan_akhir_pekan(self):
@@ -151,59 +154,95 @@ class TesPopup(Kasus):
         await super().asyncSetUp()
         await self.d.detak()
 
-    async def buka(self, uid, aksi=f"nitip:{T}"):
-        f = (await self.d.klik(uid, aksi)).form
-        menu, *isian = kolom_form(f)
-        return f, [o.value for o in menu.options if o.default], [x.default for x in isian], [o.value for o in menu.options]
+    async def buka(self, uid, tempat):
+        """Popup tempat itu -> (form, yang sudah terpilih, isi kolom teks)."""
+        f = (await self.d.klik(uid, f"nitip:{self.T}:{tempat}")).form
+        kolom = kolom_form(f)
+        return (f, [o.value for k in kolom if isinstance(k, discord.ui.Select) for o in k.options if o.default],
+                [k.default for k in kolom if isinstance(k, discord.ui.TextInput)])
 
-    async def test_pertama_kali_kosong(self):
-        _, terpilih, isian, opsi = await self.buka(1)
-        self.assertEqual((terpilih, isian), ([], [None] * 3))
-        self.assertNotIn("batal", opsi)
-
-    async def test_ubah_menampilkan_yang_lama(self):
+    async def test_pilih_tempat_lalu_menunya(self):
         d = self.d
-        await d.isi(1, (await self.buka(1))[0], "m:Soto", "soto ayam", "Pak Min", "tanpa toge")
-        _, terpilih, isian, opsi = await self.buka(1)
-        self.assertEqual((terpilih, isian), (["m:Soto"], ["soto ayam", "Pak Min", "tanpa toge"]))
-        self.assertIn("batal", opsi)
+        i = await d.klik(1, f"nitip:{self.T}")
+        tempat = semua_komponen(i.jawaban[-1])[1]
+        self.assertEqual([o["value"] for o in tempat["options"]], [n for _, n in d.atur.menu] + ["Lain-lain"])
+        self.assertNotIn("Batal nitip", tombol_di(i.jawaban[-1]))
+        i = await d.klik(1, tempat["custom_id"].removeprefix("t:"), "Nasi Padang")
+        self.assertEqual(i.form.title, "🍱 Nasi Padang")
+        menu, catatan = kolom_form(i.form)
+        self.assertEqual((menu.options[2].label, menu.options[2].description), ("Rendang", "Rp18.000"))
+        self.assertTrue(menu.required)
+        self.assertFalse(catatan.required)
+        self.assertEqual(len(i.jawaban), 1)  # daftar tempatnya dikosongkan lagi
+        i = await d.isi(1, i.form, ["Nasi putih", "Rendang"], "kuah dipisah")
+        self.assertIn("Nasi Padang: Nasi putih, Rendang · ±Rp24.000\n> Catatan: kuah dipisah", i.teks)
+        i = await d.klik(1, f"nitip:{self.T}")
+        self.assertIn("Titipanmu sekarang: **Nasi Padang: Nasi putih, Rendang**", i.teks)
+        f = (await d.klik(1, tombol_di(i.jawaban[-1])["Ubah menunya"])).form
+        self.assertEqual([o.value for o in kolom_form(f)[0].options if o.default], ["Nasi putih", "Rendang"])
 
-    async def test_pesen_langsung_memilih_menunya(self):
+    async def test_pesen_di_kartu_langsung_ke_menunya(self):
         d = self.d
         await d.nitip(1, "Bakso")
         pesen = tombol_di(d.umum.akhir)["Pesen"]
-        f, terpilih, isian, _ = await self.buka(2, pesen)
-        self.assertEqual((terpilih, isian), (["m:Bakso"], [None] * 3))
-        await d.isi(2, f, "m:Bakso", "2 porsi", "", "")
+        f = (await d.klik(2, pesen)).form
+        self.assertEqual(f.title, "🍱 Bakso")
+        await d.isi(2, f, "2 porsi", "")
         self.assertIn("2 orang", teks_kartu(d.umum.akhir))
-        await d.nitip(3, "Soto")
-        self.assertEqual((await self.buka(3, pesen))[1:3], (["m:Bakso"], [None] * 3))  # isi Soto tidak terbawa ke Bakso
+        await d.nitip(3, "Soto", "soto ayam")
+        f, _, isian = await self.buka(3, "Bakso")
+        self.assertEqual(isian, [None, None])  # isi Soto tidak terbawa ke Bakso
+        self.assertIn("Soto: soto ayam**, nanti diganti", f.children[0].content)
+        self.assertEqual((await self.buka(3, "Soto"))[2], ["soto ayam", None])
 
     async def test_lain_lain_wajib_ditulis(self):
         d = self.d
         self.assertIn("tulis dulu", (await d.nitip(1, "Lain-lain", "  ")).teks)
         self.assertFalse(d.db.pesanan_hari(self.T))
 
-    async def test_lauk_dari_web_tidak_hilang(self):
-        d, lauk = self.d, [{"nama": "Rendang", "qty": 2, "harga": 15000}]
+    async def test_menu_panjang_dibagi(self):
+        d = self.d
+        f, _, _ = await self.buka(1, "Warteg")  # 62 menu
+        self.assertEqual([len(k.options) for k in kolom_form(f)[:-1]], [21, 20, 25])
+        self.assertIn("minimal satu", (await d.isi(1, f, [], [], [], "pedas")).teks)
+        self.assertFalse(d.db.pesanan_hari(self.T))
+        i = await d.isi(1, f, ["Nasi putih"], ["Rendang"], ["Es jeruk"], "")
+        self.assertIn("±Rp25.000", i.teks)
+
+    async def test_isi_dari_web_tidak_hilang(self):
+        d = self.d
         d.db.catat_nama(1, "A")
-        d.db.simpan_pesanan(self.T, 1, {"menu": "Warteg", "item": lauk, "detail": "kuah"}, "x")
-        f, _, isian, _ = await self.buka(1)
-        self.assertEqual(isian[0], "2x Rendang, kuah")
-        await d.isi(1, f, "m:Warteg", isian[0], "", "pedas")
+        d.db.simpan_pesanan(self.T, 1, {"menu": "Warteg", "detail": "kuah", "catatan": "pedas", "item": [
+            {"nama": "Rendang", "qty": 2, "harga": 15000}, {"nama": "Menu lama", "qty": 1, "harga": 1000}]}, "x")
+        f, terpilih, isian = await self.buka(1, "Warteg")
+        self.assertEqual((terpilih, isian), (["Rendang"], ["pedas; kuah"]))
+        await d.isi(1, f, [], ["Rendang", "Telur dadar"], [], isian[0])
         p = d.db.pesanan(self.T, 1)
-        self.assertEqual((p["item"], p["detail"], p["catatan"]), (lauk, "kuah", "pedas"))
-        await d.isi(1, (await self.buka(1))[0], "m:Warteg", "telur saja", "", "")
-        p = d.db.pesanan(self.T, 1)
-        self.assertEqual((p["item"], p["detail"]), ([], "telur saja"))
+        self.assertEqual([(x["nama"], x["qty"]) for x in p["item"]], [("Rendang", 2), ("Telur dadar", 1), ("Menu lama", 1)])
+        self.assertEqual((p["detail"], p["catatan"]), ("", "pedas; kuah"))
 
     async def test_link_web_ikut(self):
         d = self.d
         d.bot.alamat_web = "http://contoh"
-        f = (await d.klik(1, f"nitip:{self.T}")).form
-        self.assertIn("http://contoh/?t=", f.children[0].content)
-        self.assertEqual(semua_komponen((await d.nitip(1, "Warteg")).jawaban[-1])[-1]["label"], "Pilih lauk satu-satu")
-        self.assertFalse(semua_komponen((await d.nitip(1, "Bakso")).jawaban[-1]))  # Bakso tidak punya daftar lauk
+        self.assertIn("http://contoh/?t=", (await self.buka(1, "Warteg"))[0].children[0].content)
+        self.assertEqual(semua_komponen((await d.nitip(1, "Warteg")).jawaban[-1])[-1]["label"], "Ubah jumlahnya di web")
+        self.assertFalse(semua_komponen((await d.nitip(1, "Bakso")).jawaban[-1]))  # Bakso contoh tidak punya daftar menu
+
+    async def test_menu_asli_muat_di_popup(self):
+        from pengaturan import FOLDER, baca_katalog, baca_menu
+        d = self.d = Dunia(menu=baca_menu(FOLDER / "menu.txt"), katalog=baca_katalog(FOLDER / "katalog.json"))
+        self.addCleanup(d.bubar)
+        d.bot.alamat_web = "http://contoh"
+        await d.detak()
+        for u, (_, tempat) in enumerate(d.atur.menu, 1):  # batas Discord diperiksa palsu.periksa dan send_modal
+            grup = d.atur.katalog[tempat]
+            self.assertTrue(1 <= len(titipan.ringkas_harga(grup)) <= 100)
+            await d.nitip(u, tempat)
+            f, terpilih, _ = await self.buka(u, tempat)
+            opsi = {o.value: o.description for k in kolom_form(f)[:-1] for o in k.options}
+            self.assertEqual(opsi, {n: titipan.rupiah(h) for daftar in grup.values() for n, h in daftar})  # semua menu ada, dengan harganya
+            self.assertEqual(len(terpilih), 1)
+        self.assertEqual((await self.buka(99, "Mie Obama"))[1], [d.atur.katalog["Mie Obama"]["Mie"][0][0]])  # menunya cuma satu: langsung terpilih
 
 
 class TesKartu(Kasus):
@@ -314,7 +353,8 @@ class TesPanel(Kasus):
         self.assertIn("belum dibuka", (await d.klik(1, t["Nitip"])).teks)
         self.assertIn("belum dibuka", (await d.klik(1, t["Aku yang beli"])).teks)
         d.jam(9); await d.detak()
-        await d.isi(1, (await d.klik(1, t["Nitip"])).form, "m:Bakso", "1 porsi", "", "")
+        self.assertIn("Mau makan apa", (await d.klik(1, t["Nitip"])).teks)
+        await d.nitip(1)
         self.assertEqual(d.db.pesanan("2026-12-23", 1)["menu"], "Bakso")
         self.assertTrue((await d.klik(2, t["Rekeningku"])).form)
         for nama in ("Aku yang beli", "Tagihanku", "Siapa belum bayar"):
@@ -543,67 +583,16 @@ class TesTagihan(Kasus):
         self.assertEqual((d.status(a)[1], d.status(b)[1], len(d.dm(3).pesan)), ("belum", "menunggu", n))
         self.assertIn("bukti transfer", d.dm(2).akhir["content"])
 
-    async def test_pesanan_diketik_dapat_harga(self):
-        from pengaturan import FOLDER, baca_katalog, baca_menu
-        menu = baca_menu(FOLDER / "menu.txt")
-        k = {n: baca_katalog(FOLDER / "katalog.json")[n] for _, n in menu}  # tiap tempat di menu asli punya daftar harga
-        for grup in k.values():  # nama lengkap selalu ketemu, dengan harga yang sama
-            self.assertTrue(1 <= len(titipan.ringkas_harga(grup)) <= 100)
-            for n, h in (x for daftar in grup.values() for x in daftar):
-                self.assertEqual(titipan.cocokkan(grup, n.upper()), ([{"nama": n, "qty": 1, "harga": h}], ""), n)
-        g, contoh = k["Geprek Bunkan"], lambda teks: [(x["nama"], x["qty"]) for x in titipan.cocokkan(g, teks)[0]]
-        self.assertEqual(contoh("2x nasi geprek dada, es teh"), [("Nasi Geprek Dada", 2), ("Es Teh Manis", 1)])
-        self.assertEqual(contoh("nasi geprek dada + es teh x3"), [("Nasi Geprek Dada", 1), ("Es Teh Manis", 3)])
-        self.assertEqual(contoh("es jeruk, 2 Es Jeruk"), [("Es Jeruk", 3)])
-        self.assertEqual(titipan.cocokkan(g, "geprek, 0x es teh, 99 es jeruk, sambal banyak"), ([], "geprek, 0x es teh, 99 es jeruk, sambal banyak"))
-        self.assertEqual(titipan.cocokkan(k["Mie Obama"], "")[0][0]["harga"], 21000)
-        self.assertEqual(titipan.cocokkan(g, ""), ([], ""))
-
-        d = self.d
+    async def test_keterangan_harga_di_daftar_belanja(self):
+        d, t = self.d, "2026-12-23"
         await d.detak()
-        i = await d.nitip(1, "Warteg", "nasi putih, rendang, kuah dipisah")
-        self.assertIn("±Rp20.000 + harga menyusul", i.teks)
-        self.assertEqual(d.db.pesanan("2026-12-23", 1)["detail"], "kuah dipisah")
-        i = await d.nitip(1, "Warteg", "nasi putih, 2x rendang")
-        self.assertIn("Nasi putih, 2x Rendang · ±Rp35.000", i.teks)
-        d.db.catat_nama(3, "Citra")
+        d.db.catat_nama(1, "A"); d.db.catat_nama(3, "Citra")
         d.db.simpan_rekening(3, "BCA", "123", "Citra")
-        await d.klik(3, "ambil:2026-12-23", "*")
-        for detail, ada in (("rendang", False), ("rendang, kuah dipisah", True)):  # keterangan di daftar belanja
-            await d.nitip(1, "Warteg", detail)
-            await titipan.kirim_belanja(d.bot, "2026-12-23", 3)
+        await d.klik(3, f"ambil:{t}", "*")
+        for detail, ada in (("", False), ("telur asin", True)):  # detail = yang ditulis di web karena tidak ada di daftar
+            d.db.simpan_pesanan(t, 1, {"menu": "Warteg", "item": [{"nama": "Rendang", "qty": 1, "harga": 15000}], "detail": detail}, "x")
+            await titipan.kirim_belanja(d.bot, t, 3)
             self.assertEqual("menyusul" in d.dm(3).akhir["embed"].footer.text, ada)
-        self.assertIn("· harga menyusul", (await d.nitip(1, "Bakso", "nasi putih")).teks)  # Bakso contoh tidak punya daftar harga
-
-    async def test_pilih_menu_setelah_nitip(self):
-        from pengaturan import FOLDER, baca_katalog, baca_menu
-        d = self.d = Dunia(menu=baca_menu(FOLDER / "menu.txt"), katalog=baca_katalog(FOLDER / "katalog.json"))
-        self.addCleanup(d.bubar)
-        T = "2026-12-23"
-        await d.detak()
-        for u, (_, menu) in enumerate(d.atur.menu, 1):  # jawaban tiap tempat muat di Discord (diperiksa palsu.periksa)
-            await d.nitip(u, menu, "")
-        i = await d.nitip(1, "Geprek Jo", "")
-        self.assertIn("harga menyusul", i.teks)
-        self.assertEqual([o["description"] for o in semua_komponen(i.jawaban[-1])[1]["options"]], ["Rp11.000", "Rp13.000", "Rp11.000"])
-        i = await d.klik(1, f"lauk:{T}:0", ["Nasi double"])
-        self.assertIn("Geprek Jo: Nasi double · ±Rp13.000", i.teks)
-        self.assertIn("harga menyusul", (await d.klik(1, f"lauk:{T}:0", [])).teks)
-
-        await d.nitip(1, "Mixue", "")  # lebih dari 25 menu: dua pilihan yang tidak saling menghapus
-        semua = titipan.daftar_lauk(d.bot, "Mixue")
-        await d.klik(1, f"lauk:{T}:0", [semua[0][0]])
-        i = await d.klik(1, f"lauk:{T}:25", [semua[30][0]])
-        self.assertIn(f"±{titipan.rupiah(semua[0][1] + semua[30][1])}", i.teks)
-        self.assertIn("tidak berlaku", (await d.klik(1, f"lauk:{T}:0", ["Nasi double"])).teks)  # sudah ganti tempat
-
-        await d.nitip(1, "Geprek Bunkan", "2x es teh, geprek dada, kuah dipisah")
-        i = await d.klik(1, f"lauk:{T}:0", ["Es Teh Manis", "Nasi Geprek Dada"])
-        self.assertIn("2x Es Teh Manis, Nasi Geprek Dada, kuah dipisah · ±Rp26.000", i.teks)
-        d.jam(11, 40)
-        await d.detak()
-        self.assertIn("sudah ditutup", (await d.klik(1, f"lauk:{T}:0", ["Es Jeruk"])).teks)
-        self.assertIn("tidak berlaku", (await d.klik(99, f"lauk:{T}:0", ["Es Jeruk"])).teks)
 
     async def bayar(self, uid) -> dict:
         i = Interaksi(self.d, uid)

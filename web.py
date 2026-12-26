@@ -142,7 +142,7 @@ def keadaan(bot, uid: int, tgl: str) -> dict:
         isi, harga = titipan.isi_pesanan(p), titipan.teks_harga(p)
         siapa = f" · 🛵 {nama_pembeli[p['pembeli_id']]}" if p["pembeli_id"] in nama_pembeli and len(pembeli) > 1 else ""
         return {"nama": p["nama"], "menu": p["menu"], "text": f"{isi} · {harga}{siapa}",
-                "isi": isi + siapa, "harga_teks": harga, "items": p["item"], "detail": p["detail"], "resto": p["resto"],
+                "isi": isi + siapa, "harga_teks": harga, "items": p["item"], "detail": p["detail"],
                 "status": p["status"] if p["ditagih"] else None, "me": p["user_id"] == uid}
 
     saya = next((p for p in daftar if p["user_id"] == uid), None)
@@ -155,7 +155,7 @@ def keadaan(bot, uid: int, tgl: str) -> dict:
         "cara": titipan.CARA.get(pembeli[0]["cara"], ("", ""))[1] if len(pembeli) == 1 else "",
         "menus": [{"emoji": e, "nama": n} for e, n in a.menu] + [{"emoji": "✏️", "nama": "Lain-lain"}],
         "katalog": a.katalog, "pilihan": a.pilihan, "tagihan": tagihan_saya(bot, uid, tgl), "list": [baris(p) for p in daftar],
-        "order": {**baris(saya), "items": saya["item"], "detail": saya["detail"], "resto": saya["resto"],
+        "order": {**baris(saya), "items": saya["item"], "detail": saya["detail"],
                   "catatan": saya["catatan"], "harga": saya["harga"],
                   "pembeli": nama_pembeli.get(saya["pembeli_id"])} if saya else None,
     }
@@ -181,8 +181,7 @@ def periksa_pesanan(bot, mentah) -> tuple[dict | None, str]:
             return None, "Jumlah per lauk harus 1 sampai 20."
         jumlah[nama] = qty
     isi = {"menu": menu, "item": [{"nama": n, "qty": q, "harga": harga[n]} for n, q in jumlah.items()],
-           "detail": titipan.rapi(mentah.get("detail"), 200), "resto": titipan.rapi(mentah.get("resto"), 80),
-           "catatan": titipan.rapi(mentah.get("catatan"), 150)}
+           "detail": titipan.rapi(mentah.get("detail"), 200), "catatan": titipan.rapi(mentah.get("catatan"), 150)}
     if not isi["item"] and not isi["detail"]:
         if menu == "Lain-lain":
             return None, "Tulis dulu mau nitip apa ya."

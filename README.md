@@ -33,7 +33,9 @@ Selalu ada di channel titipan, jadi tagihan dan rekening bisa dibuka kapan saja.
 
 ### Nitip
 
-Klik **Nitip / Ubah**, pilih tempat, lalu pilih menunya. Boleh juga diketik, misalnya `2x nasi geprek dada, es teh`. Harganya terisi sendiri. Tombol yang sama dipakai untuk mengubah atau membatalkan.
+Klik **Nitip / Ubah** dan pilih tempatnya. Popup berisi menu dan harga tempat itu langsung terbuka. Yang diketik cuma catatan, dan itu boleh kosong. Tombol **Pesen** di pesan harian langsung membuka menu tempatnya.
+
+Untuk mengubah atau membatalkan, klik **Nitip / Ubah** lagi. Kalau mau lebih dari satu porsi, atur jumlahnya di halaman web.
 
 <img src="docs/gambar/fitur-nitip.png" width="934" alt="Nitip">
 
@@ -194,7 +196,7 @@ Hanya ada kalau `MODE_TES=true`. Menghapus titipan dan tagihan hari ini, setelah
 
 > **Masih mentah.** Hanya bisa dibuka dari WiFi yang sama dengan PC yang menjalankan Mam, belum dites di HP asli, dan tampilannya masih bisa berubah. Bayarnya tetap lewat Discord.
 
-Buka dari **Nitip / Ubah** lalu **Buka menu lengkap**, atau dari **Tagihanku** lalu **Lihat di web**. Linknya khusus untuk satu orang dan ganti tiap hari.
+Buka dari **Nitip / Ubah**, pilih tempat, lalu **Buka menu lengkap**, atau dari **Tagihanku** lalu **Lihat di web**. Linknya khusus untuk satu orang dan ganti tiap hari.
 
 Pilih tempat, pilih lauk, simpan:
 

@@ -210,7 +210,7 @@ class Interaksi:
 
     @property
     def teks(self) -> str:
-        return self.jawaban[-1]["content"] if self.jawaban else ""
+        return (self.jawaban[-1].get("content") or "") if self.jawaban else ""
 
 
 class Dunia:
@@ -305,8 +305,17 @@ class Dunia:
         return (await self.klik(uid, tombol_di(tanya)["Ya, kirim buktinya"], di_dm=True)).teks
 
     async def nitip(self, uid, menu="Bakso", detail="1 porsi", tgl=None):
-        f = (await self.klik(uid, f"nitip:{tgl or self.bot.hari_ini()}")).form
-        return await self.isi(uid, f, f"m:{menu}", detail, "", "")
+        """Pilih tempat, lalu kirim popupnya. Kalau tempatnya punya daftar menu, nama menu di detail dipilih dan sisanya jadi catatan."""
+        f = (await self.klik(uid, f"tempat:{tgl or self.bot.hari_ini()}", menu)).form
+        *pilih, _ = kolom_form(f)
+        if not isinstance(pilih[0], discord.ui.Select):
+            return await self.isi(uid, f, detail, "")
+        kata = [x.strip() for x in detail.split(",") if x.strip()]
+        nilai = [[o.value for o in s.options if o.value.lower() in map(str.lower, kata)] for s in pilih]
+        dipilih = {n.lower() for x in nilai for n in x}
+        if not dipilih:
+            nilai[0] = [pilih[0].options[0].value]
+        return await self.isi(uid, f, *nilai, ", ".join(x for x in kata if x.lower() not in dipilih)[:150])
 
     async def sampai_ditagih(self, pembeli=3, harga=None, orang=(1, 2, 3)) -> str:
         """Jalankan satu hari sampai tagihan terkirim. Return tanggalnya."""

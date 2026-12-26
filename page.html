@@ -412,8 +412,6 @@ input,textarea,.opsi{border-radius:10px;padding-left:16px}
         <textarea id="detail" maxlength="200"></textarea>
         <label for="catatan">Catatan <small>(boleh kosong)</small></label>
         <input id="catatan" maxlength="150" placeholder="Misalnya sambal dipisah">
-        <label for="resto">Beli di mana? <small>(boleh kosong)</small></label>
-        <input id="resto" maxlength="80" placeholder="Misalnya Warteg Bahari">
         <div class="ujung" id="ujung"><div class="ringkas angka" id="ringkas2"></div><button class="utama" id="kirim2">Simpan</button></div>
       </section>
     </div>
@@ -549,12 +547,11 @@ function gambarKepala(){
 }
 
 /* ---------- nota ---------- */
-function barisNota(m, item, detail, catatan, resto){
+function barisNota(m, item, detail, catatan){
   const b = (n, h) => `<div class="baris"><span class="n">${n}</span><span class="t"></span><span class="h angka">${h}</span></div>`;
   let h = item.map(x => b(`<i class="angka">${x.qty}×</i>${esc(x.nama)}`, x.harga ? rp(x.qty * x.harga) : "gratis")).join("");
   if (detail || !item.length) h += b(detail ? `<q>${esc(detail)}</q>` : esc(m), "menyusul");
   if (catatan) h += `<p class="pesan">Catatan: <q>${esc(catatan)}</q></p>`;
-  if (resto) h += `<p class="pesan">Beli di ${esc(resto)}</p>`;
   return h;
 }
 const jumlahkan = it => it.reduce((a, x) => a + x.qty * x.harga, 0);
@@ -571,7 +568,7 @@ function gambarNota(){
   // Dibangun ulang hanya kalau isinya berubah, supaya tombol "Yakin" tidak hilang waktu data disegarkan.
   const html = `<div class="nota">${kepalaInvoice(o)}<div class="kop">${ikon(o.menu)}<div><h2>${esc(o.menu)}</h2><p>${o.pembeli ? "Dibeliin " + esc(o.pembeli) : "Belum ada yang beli"}</p></div>
       <span class="cap ${kelas} ${capBaru ? "baru" : ""}">${cap}</span></div>
-      ${barisNota(o.menu, it, o.detail, o.catatan, o.resto)}${selisih(o, kira)}<div class="total">${total}</div></div>
+      ${barisNota(o.menu, it, o.detail, o.catatan)}${selisih(o, kira)}<div class="total">${total}</div></div>
     ${S.open ? `<div class="aksi"><button class="utama" data-a="ubah">Ubah pesanan</button><button class="kedua awas" data-a="batal">Batalkan</button></div>` : ""}`;
   if (el._html !== html) { el.innerHTML = el._html = html; }
   capBaru = false;
@@ -594,7 +591,7 @@ function mulaiUbah(){
     const k = Object.keys(kat).find(k => kat[k].some(a => a[0] === x.nama));
     if (k) qty[k + "|" + x.nama] = x.qty; else hilang.push(x.nama);
   });
-  $("detail").value = o.detail || ""; $("catatan").value = pisahCatatan(o.menu, o.catatan); $("resto").value = o.resto || "";
+  $("detail").value = o.detail || ""; $("catatan").value = pisahCatatan(o.menu, o.catatan);
   menu = S.menus.some(m => m.nama === o.menu) ? o.menu : null;
   $("q").value = "";
   gambar(); scrollTo({top:0});
@@ -793,7 +790,7 @@ function gambarDraf(){
   gambarPilihan();
   const it = item(), detail = $("detail").value.trim(), total = jumlahkan(it), n = it.reduce((a, x) => a + x.qty, 0);
   const kosong = S.katalog[menu] && !n && !detail;
-  $("rinci").innerHTML = kosong ? `<p class="kosong">Belum ada lauk yang dipilih.</p>` : barisNota(menu, it, detail, catatanLengkap(), $("resto").value.trim());
+  $("rinci").innerHTML = kosong ? `<p class="kosong">Belum ada lauk yang dipilih.</p>` : barisNota(menu, it, detail, catatanLengkap());
   $("ringkas").innerHTML = `<b>${total ? "±" + rp(total) : esc(menu)}</b><span>${
     n ? `${n} item<u>lihat nota</u>` : kosong ? "Belum ada lauk" : menu === LAIN && !detail ? "Tulis dulu mau nitip apa" : "Harga menyusul"}</span>`;
   $("kirim").textContent = sibuk ? "Menyimpan…" : S.order ? "Simpan perubahan" : "Simpan titipan";
@@ -803,7 +800,7 @@ function gambarDraf(){
   $("ringkas2").innerHTML = $("ringkas").innerHTML;
 }
 $("ringkas").onclick = () => $("ringkas").setAttribute("aria-expanded", $("draf").classList.toggle("buka"));
-["detail", "catatan", "resto"].forEach(i => $(i).oninput = gambarDraf);
+["detail", "catatan"].forEach(i => $(i).oninput = gambarDraf);
 
 async function kirim(order){
   sibuk = true; gambarDraf();
@@ -812,7 +809,7 @@ async function kirim(order){
     const j = await r.json(); toast(j.msg);
     if (j.state) S = j.state;
     if (j.ok) { ubah = false; hilang = []; putus = false; menu = null; menuTerakhir = null; qty = {}; pilih = {}; capBaru = !!order; $("draf").classList.remove("buka"); $("ringkas").setAttribute("aria-expanded", false);
-      ["detail", "catatan", "resto"].forEach(i => $(i).value = ""); scrollTo({top:0}); }
+      ["detail", "catatan"].forEach(i => $(i).value = ""); scrollTo({top:0}); }
   } catch (e) { toast("Gagal tersambung ke bot. Coba lagi ya."); }
   sibuk = false; gambar();
 }
@@ -821,7 +818,7 @@ $("kirim").onclick = () => {
   const it = item(), detail = $("detail").value.trim();
   if (menu === LAIN && !detail) { toast("Tulis dulu mau nitip apa."); return $("detail").focus(); }
   if (S.katalog[menu] && !it.length && !detail) return toast("Pilih minimal satu lauk dulu.");
-  kirim({menu, items: it.map(({nama, qty}) => ({nama, qty})), detail, resto: $("resto").value, catatan: catatanLengkap()});
+  kirim({menu, items: it.map(({nama, qty}) => ({nama, qty})), detail, catatan: catatanLengkap()});
 };
 
 /* ---------- daftar orang ---------- */
@@ -842,7 +839,7 @@ function gambarOrang(){
 $("orang").onclick = e => {
   const t = e.target.closest("[data-i]"); if (!t) return;
   const x = S.list[t.dataset.i], kat = S.katalog[x.menu] || {};
-  menu = x.menu; qty = {}; pilih = {}; hilang = []; $("q").value = ""; $("detail").value = x.detail || ""; $("resto").value = x.resto || "";
+  menu = x.menu; qty = {}; pilih = {}; hilang = []; $("q").value = ""; $("detail").value = x.detail || "";
   x.items.forEach(i => { const k = Object.keys(kat).find(k => kat[k].some(a => a[0] === i.nama)); if (k) qty[k + "|" + i.nama] = i.qty; });
   gambar(); scrollTo({top:0}); toast(`Disamain dengan ${x.nama}. Cek dulu, lalu simpan.`);
 };
