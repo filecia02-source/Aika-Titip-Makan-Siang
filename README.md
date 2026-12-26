@@ -111,9 +111,9 @@ Dikirim otomatis tiap Jumat 16:00 dan tiap tanggal 1.
 
 ![Perintah admin](docs/gambar/12-perintah-admin.png)
 
-### 13. Halaman web (hasil mentah)
+### 13. Halaman web
 
-> **Hasil mentah:** tampilan web belum dipoles dan masih akan berubah. Fungsinya sudah jalan: pilih menu, pilih lauk, simpan, ubah, dan batal.
+Pilih tempat, pilih lauk, lalu simpan. Bisa diubah, dibatalkan, atau disamakan dengan pesanan teman (**Samain**). Setelah ditagih, halaman yang sama menampilkan rekening, QRIS, dan riwayat.
 
 Di HP: pilih menu, pilih lauk, lalu nota.
 
