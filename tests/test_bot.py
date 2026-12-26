@@ -317,8 +317,9 @@ class TesTagihan(Kasus):
         self.assertIn("Total belanja Rp45.000", kartu.fields[0].value)
         self.assertIn("/ Rp35.000", kartu.fields[0].value)
         self.assertEqual(d.status(t), {1: "belum", 2: "belum", 3: "lunas"})
-        self.assertIn("Rp20.000", d.dm(1).akhir["content"])
-        self.assertIn("`1234567890`", d.dm(1).akhir["content"])
+        dm = d.dm(1).pesan[d.db.pesanan(t, 1)["dm_message_id"]]
+        for x in ("sudah siap", "Total: **Rp20.000**", "Dibeliin: <@3>", "`1234567890`"):
+            self.assertIn(x, dm.isi["content"])
         # transfer -> tolak -> kirim ulang -> terima
         self.assertIn("diteruskan", (await d.kirim_gambar(1, Gambar()))["content"])
         self.assertEqual(d.status(t)[1], "menunggu")
@@ -329,6 +330,10 @@ class TesTagihan(Kasus):
         await d.kirim_gambar(1, Gambar())
         await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
         self.assertEqual(d.status(t)[1], "lunas")
+        import tagihan
+        lunas = tagihan.isi_dm(d.bot, d.db.pesanan(t, 1))["content"]
+        self.assertIn("sudah lunas", lunas)
+        self.assertNotIn("Bayar ke", lunas)
         # tunai
         await d.klik(2, "tunai:3")
         await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)

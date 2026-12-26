@@ -222,13 +222,17 @@ async def kartu(bot, tgl: str, pembeli: int) -> None:
 
 
 def isi_dm(bot, p: dict) -> dict:
-    teks = (f"🧾 **Tagihan makan siang — {tanggal_cantik(p['tgl'])}**\n"
-            f"Pesanan: {aman(isi_pesanan(p))}\nJumlah: **{rupiah(p['harga'])}**\n")
-    if p["status"] == "lunas":
-        return {"content": teks + "Tidak perlu bayar ✅", "view": None}
+    lunas = p["status"] == "lunas"
+    teks = (f"🧾 **Tagihan makan siangmu {'sudah lunas' if lunas else 'sudah siap'}!**\n\n"
+            f"🍱 Pesanan: **{aman(isi_pesanan(p))}**\n"
+            f"💰 Total: **{rupiah(p['harga'])}**\n"
+            f"📅 Tanggal: {tanggal_cantik(p['tgl'])}\n"
+            f"🛵 Dibeliin: <@{p['pembeli_id']}>\n")
+    if lunas:
+        return {"content": teks + "\n_Tidak ada yang perlu dibayar lagi. Makasih!_ ✅", "view": None}
     rekening = teks_rekening(bot.db.orang(p["pembeli_id"]), "**QRIS** di gambar ini")
-    return {"content": teks + f"Bayar ke <@{p['pembeli_id']}>: {rekening}\n\n"
-                              "Sudah transfer? Kirim **screenshot buktinya** ke chat ini.",
+    return {"content": teks + f"🏦 Bayar ke: {rekening}\n\n"
+                              "_Sudah transfer? Kirim screenshot buktinya ke chat ini, ya. Makasih!_",
             "view": wadah(tombol("Bayar tunai", "💵", f"tunai:{p['pembeli_id']}"))}
 
 
