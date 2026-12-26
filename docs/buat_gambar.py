@@ -504,28 +504,25 @@ async def adegan_web(b: Peramban) -> tuple[list[bytes], bytes, bytes]:
         async def buka(w, h):
             await b.ukur(w, h)
             await b.perintah("Page.navigate", url=url)
-            await asyncio.sleep(.8)
+            await asyncio.sleep(.9)
 
-        async def pilih():
-            await b.js("document.querySelector('[data-m=\"Geprek Bunkan\"]').click()")
-            for k in ("Nasi geprek|Nasi Geprek Dada", "Ala carte|Es Teh Manis"):
-                await b.js(f"document.querySelector('.row[data-k=\"{k}\"]').click()")
-            await asyncio.sleep(.4)
+        async def klik(*tombol):
+            for t in tombol:
+                await b.js(f"document.querySelector({t!r}).click()")
+            await b.js("document.activeElement.blur()")
+            await asyncio.sleep(.5)
 
-        hp = []
-        await buka(390, 844)
-        hp.append(await b.foto())
-        await pilih()
-        hp.append(await b.foto())
-        await buka(1280, 800)
-        await pilih()
+        await buka(1280, 720)
         laptop = await b.foto()
         await buka(390, 844)
-        await pilih()
-        await b.js("document.getElementById('kirim').click()")
+        hp = [await b.foto()]
+        await klik("[data-i='0'].kata", "[data-t='Geprek Bunkan']")
+        await klik("[data-m='Nasi geprek|Nasi Geprek Dada']", "[data-m='Ala carte|Es Teh Manis']")
+        hp.append(await b.foto())
+        await klik("[data-a='simpan']")
         await asyncio.sleep(1)
         assert d.db.pesanan(HARI, 1), "pesanan dari web tidak tersimpan"
-        await buka(390, 844)
+        await b.js("document.getElementById('toast').remove(); document.activeElement.blur()")
         hp.append(await b.foto())
         await b.perintah("Page.removeScriptToEvaluateOnNewDocument", identifier=jamnya["identifier"])
 
@@ -537,7 +534,8 @@ async def adegan_web(b: Peramban) -> tuple[list[bytes], bytes, bytes]:
         await d.isi(3, f, isi_harga(f, "19k", "16k", "18k", "21k"))
         await d.klik(3, f"kirim:{HARI}")
         jamnya = await b.perintah("Page.addScriptToEvaluateOnNewDocument", source=f"Date.now = () => {tutup + 60 * 60000}")
-        await buka(1280, 1000)
+        await buka(1280, 720)
+        await klik("[data-i='2'].kata")
         tagih = await b.foto()
         await b.perintah("Page.removeScriptToEvaluateOnNewDocument", identifier=jamnya["identifier"])
         return hp, laptop, tagih

@@ -194,23 +194,30 @@ Hanya ada kalau `MODE_TES=true`. Menghapus titipan dan tagihan hari ini, setelah
 
 ## Halaman web (masih mentah)
 
-> **Masih mentah.** Foto di bawah ini desain barunya, belum dipasang. Yang terbuka dari bot sekarang masih tampilan lama. Hanya bisa dibuka dari WiFi yang sama dengan PC yang menjalankan Aika, dan belum dites di HP asli. Bayarnya tetap lewat Discord.
+> **Masih mentah.** Hanya bisa dibuka dari WiFi yang sama dengan PC yang menjalankan Aika, dan belum dites di HP asli. Bayarnya tetap lewat Discord.
 
 Buka dari **Nitip / Ubah**, pilih tempat, lalu **Buka menu lengkap**, atau dari **Tagihanku** lalu **Lihat di web**. Linknya khusus untuk satu orang dan ganti tiap hari.
 
+| Menu | Isinya |
+|---|---|
+| Nitip / Pesananmu | Pilih tempat, cari menu, atur jumlah, ubah atau batalkan |
+| Yang nitip | Pesanan semua orang, daftar belanja yang sudah dijumlah, tombol **Samain** |
+| Tagihan | Yang harus kamu bayar, rekening, QRIS, dan siapa yang belum bayar ke kamu |
+| Riwayat | Pesanan yang sudah ditagih dan pengeluaran 6 bulan terakhir |
+
 Menu utama:
 
-<img src="docs/preview-web/foto/revival-utama-pc.webp" width="900" alt="Menu utama di laptop">
+<img src="docs/gambar/web-laptop.png" width="900" alt="Menu utama di laptop">
 
-Pilih tempat, pilih menu, simpan:
+Di HP: menu utama, pilih menu, pesanan masuk:
 
-<img src="docs/preview-web/foto/revival-tempat-hp.webp" width="270" alt="Pilih tempat di HP"> <img src="docs/preview-web/foto/revival-menu-hp.webp" width="270" alt="Pilih menu di HP"> <img src="docs/preview-web/foto/revival-pesanan-hp.webp" width="270" alt="Pesanan masuk di HP">
+<img src="docs/gambar/web-hp.png" width="900" alt="Menu utama, pilih menu, dan pesanan masuk di HP">
 
 Setelah ditagih:
 
-<img src="docs/preview-web/foto/revival-tagihan-pc.webp" width="900" alt="Tagihan di laptop">
+<img src="docs/gambar/web-tagihan.png" width="900" alt="Tagihan di laptop">
 
-Semua layar untuk PC dan HP ada di [docs/preview-web](docs/preview-web).
+Contoh desain sebelum dipasang ada di [docs/preview-web](docs/preview-web).
 
 ## Pasang di PC
 

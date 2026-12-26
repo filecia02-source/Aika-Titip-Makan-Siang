@@ -293,10 +293,12 @@ async def jalankan(bot) -> web.AppRunner | None:
 
 
 HALAMAN_TOLAK = """<!doctype html><html lang="id"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Titip Makan Siang</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;
-background:#0a4f3c;color:#14261f;padding:24px;box-sizing:border-box}
-.c{background:#fff;border-top:6px solid #f4b41a;border-radius:4px 4px 12px 12px;padding:26px 24px;max-width:360px}
-h1{font-size:21px;line-height:1.25;margin:0 0 8px}p{margin:0}</style></head>
-<body><div class="c"><h1>Link ini sudah tidak berlaku</h1>
-<p>Buka Discord, lalu klik tombol <b>Nitip</b> lagi untuk dapat link baru.</p></div></body></html>"""
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Kyou titip makan</title>
+<style>@font-face{font-family:Baskerville;src:url(aset/baskerville-700.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Alegreya;src:url(aset/alegreya-700.woff2) format("woff2");font-weight:700}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:700 19px/1.4 Alegreya,"Segoe UI",sans-serif;
+background:linear-gradient(120deg,#ffdc66,#ffb23a);color:#2b1b0b;padding:24px;box-sizing:border-box}
+.c{background:#fffdf5;border-radius:16px 60px 60px 40px;box-shadow:0 6px 0 #ee6c14;padding:30px 34px 32px;max-width:400px;box-sizing:border-box}
+img{display:block;width:190px;height:auto;margin:0 0 18px -8px}h1{font:700 27px/1.2 Baskerville,Georgia,serif;margin:0 0 10px}p{margin:0}</style></head>
+<body><div class="c"><img src="aset/logo-aika.webp" width="1200" height="572" alt="Kyou titip makan"><h1>Link ini sudah nggak berlaku</h1>
+<p>Buka Discord, lalu klik tombol Nitip lagi untuk dapat link baru.</p></div></body></html>"""

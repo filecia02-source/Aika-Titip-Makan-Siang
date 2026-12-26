@@ -1,6 +1,6 @@
 # Preview tampilan web
 
-Contoh tampilan baru untuk web titip makan. Belum dipasang ke web asli (`page.html`). Nama orang, rekening, dan tagihannya contoh, pesanannya tidak masuk ke bot.
+Contoh tampilan yang dibuat sebelum desain barunya dipasang. Yang dipilih sekarang sudah jadi web asli (`page.html`), dan di HP tampilannya sudah berubah sedikit dari contoh ini. Nama orang, rekening, dan tagihannya contoh, pesanannya tidak masuk ke bot.
 
 Download satu folder ini, lalu buka file `.html`-nya di browser. Untuk dikirim ke orang cukup `kyou-titip-makan.html`, gambarnya sudah di dalam.
 
