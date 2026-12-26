@@ -1,17 +1,20 @@
 # Pilihan menu di tombol Nitip. Satu baris satu menu: emoji spasi nama. Maks 22 menu.
 # Baris yang diawali # diabaikan. Setelah diubah, restart bot.
-🍛 Nasi Padang
-🍱 Warteg
-🍗 Ayam Geprek
-🐟 Pecel Lele / Ayam Penyet
-🍜 Mie Ayam / Bakmi
-🥣 Bakso
-🍲 Soto
-🍳 Nasi Goreng
-🍝 Mie Goreng / Kwetiau
-🥗 Gado-gado / Ketoprak
-🍢 Sate
-🍚 Nasi Campur
-🍙 Rice Bowl
-🍔 Fast Food (McD / KFC / dll)
-🥤 Minuman (es teh, kopi, dll)
+🍗 Geprek Jo
+🍗 Geprek Sopmod (Tanah Apit)
+🍗 Geprek Clee
+🍗 Geprek Bunkan
+🍗 Ayam Baput Clee THB
+🍗 Kuruyuk
+🍛 Nasi Padang Belakang Alfamart
+🍜 Mie Ayam Jamur Masto
+🍜 Mie Ayam Pangeran Alpha Store
+🍜 Mie Obama
+🥣 Bakso Rudal Tetelan
+🥗 Ketoprak Jari2
+🥗 Gado2 Mamang Resing
+🧋 Tianlala
+🍦 Mixue
+☕ Nescafe
+🥤 Es Teh Cina
+🥤 Es Teh non Cina

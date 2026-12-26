@@ -1,0 +1,17 @@
+# Pilihan menu di tombol Nitip. Satu baris satu menu: emoji spasi nama. Maks 22 menu.
+# Baris yang diawali # diabaikan. Setelah diubah, restart bot.
+🍛 Nasi Padang
+🍱 Warteg
+🍗 Ayam Geprek
+🐟 Pecel Lele / Ayam Penyet
+🍜 Mie Ayam / Bakmi
+🥣 Bakso
+🍲 Soto
+🍳 Nasi Goreng
+🍝 Mie Goreng / Kwetiau
+🥗 Gado-gado / Ketoprak
+🍢 Sate
+🍚 Nasi Campur
+🍙 Rice Bowl
+🍔 Fast Food (McD / KFC / dll)
+🥤 Minuman (es teh, kopi, dll)

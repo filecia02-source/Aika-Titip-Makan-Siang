@@ -1,1 +1,120 @@
-{}
+{
+  "Geprek Jo": [
+    {
+      "nama": "Cara sambel",
+      "pilihan": [
+        "Dipisah",
+        "Dicampur"
+      ],
+      "hanya": []
+    }
+  ],
+  "Geprek Sopmod (Tanah Apit)": [
+    {
+      "nama": "Cara sambel",
+      "pilihan": [
+        "Dipisah",
+        "Dicampur"
+      ],
+      "hanya": []
+    }
+  ],
+  "Geprek Clee": [
+    {
+      "nama": "Cara sambel",
+      "pilihan": [
+        "Dipisah",
+        "Dicampur"
+      ],
+      "hanya": []
+    }
+  ],
+  "Geprek Bunkan": [
+    {
+      "nama": "Jenis sambel",
+      "pilihan": [
+        "Bawang",
+        "Tomat",
+        "Teri",
+        "Ijo"
+      ],
+      "hanya": [
+        "geprek",
+        "penyet"
+      ]
+    },
+    {
+      "nama": "Cara sambel",
+      "pilihan": [
+        "Dipisah",
+        "Dicampur"
+      ],
+      "hanya": [
+        "geprek",
+        "penyet"
+      ]
+    }
+  ],
+  "Ayam Baput Clee THB": [
+    {
+      "nama": "Saos",
+      "pilihan": [
+        "Lava",
+        "Bangkok",
+        "Sambel bawang",
+        "Chili oil"
+      ],
+      "hanya": []
+    }
+  ],
+  "Tianlala": [
+    {
+      "nama": "Gula",
+      "pilihan": [
+        "100%",
+        "70%",
+        "50%"
+      ],
+      "hanya": []
+    },
+    {
+      "nama": "Es",
+      "pilihan": [
+        "Normal",
+        "Less ice"
+      ],
+      "hanya": []
+    }
+  ],
+  "Mixue": [
+    {
+      "nama": "Gula",
+      "pilihan": [
+        "100%",
+        "70%",
+        "50%",
+        "30%",
+        "0%"
+      ],
+      "hanya": []
+    },
+    {
+      "nama": "Es",
+      "pilihan": [
+        "Normal",
+        "Less ice"
+      ],
+      "hanya": []
+    }
+  ],
+  "Ketoprak Jari2": [
+    {
+      "nama": "Pedas",
+      "pilihan": [
+        "Pedas",
+        "Gak pedas"
+      ],
+      "hanya": []
+    }
+  ]
+}

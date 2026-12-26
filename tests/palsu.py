@@ -15,7 +15,9 @@ warnings.filterwarnings("ignore", category=DeprecationWarning, module="discord")
 
 import bot as inti  # noqa: E402
 from database import Database  # noqa: E402
-from pengaturan import Pengaturan  # noqa: E402
+from pengaturan import Pengaturan, baca_katalog, baca_menu  # noqa: E402
+
+CONTOH = Path(__file__).resolve().parent / "contoh"  # menu khusus tes, supaya menu asli bebas diganti
 
 
 def galat(kelas=discord.Forbidden, status=403):
@@ -208,7 +210,9 @@ class Dunia:
     def __init__(self, **atur):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         lokasi = Path(self.folder.name)
-        self.atur = Pengaturan(folder_data=lokasi, web_host="127.0.0.1", **{"libur": {}, "folder_desain": lokasi / "desain", **atur})
+        self.atur = Pengaturan(folder_data=lokasi, web_host="127.0.0.1", **{
+            "libur": {}, "folder_desain": lokasi / "desain", "menu": baca_menu(CONTOH / "menu.txt"),
+            "katalog": baca_katalog(CONTOH / "katalog.json"), "pilihan": {}, **atur})
         self.kini = datetime(2026, 12, 23, 9, 0, tzinfo=self.atur.zona)  # Rabu
         self.umum, self.rekap = Saluran(self, 1, "general"), Saluran(self, 2, "titipan-masuk")
         self.invoice = Saluran(self, 3, "invoice")

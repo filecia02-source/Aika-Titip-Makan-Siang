@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from palsu import Dunia, Gambar, Interaksi, discord, galat, kolom_form, semua_komponen, teks_kartu, tombol_di
+from palsu import CONTOH, Dunia, Gambar, Interaksi, discord, galat, kolom_form, semua_komponen, teks_kartu, tombol_di
 
 from aiohttp import ClientSession, web as aioweb
 
@@ -880,7 +880,9 @@ INSERT INTO pesanan(tgl,user_id,menu,item,waktu,harga) VALUES('2026-12-22',1,'Ba
             db.tutup()
 
     def test_berkas_bawaan(self):
-        self.assertEqual(len(baca_menu(FOLDER / "menu.txt")), 15)
+        menu = [n for _, n in baca_menu(FOLDER / "menu.txt")]
+        self.assertLessEqual(set(baca_katalog(FOLDER / "katalog.json")), set(menu))
+        self.assertLessEqual(set(baca_pilihan(FOLDER / "pilihan.json")), set(menu))
         self.assertIn("2026-12-25", baca_libur(FOLDER / "libur.txt"))
 
 
@@ -1036,7 +1038,7 @@ class TesImporMenu(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.f = Path(t.name)
         for n in ("katalog.json", "menu.txt"):
-            shutil.copy(FOLDER / n, self.f)
+            shutil.copy(CONTOH / n, self.f)
 
     def impor(self, nama, isi, *arg):
         (self.f / nama).write_text(isi, encoding="utf-8")

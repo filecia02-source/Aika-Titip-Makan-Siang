@@ -1,124 +1,412 @@
 {
-  "_catatan": "Daftar lauk per menu untuk halaman web. Harga = perkiraan harga warung di Jakarta, boleh diubah. Menu yang tidak ada di sini cukup diisi teks bebas.",
-  "Warteg": {
-    "Nasi": [
-      ["Nasi putih", 5000],
-      ["Nasi setengah", 3000],
-      ["Nasi merah", 6000],
-      ["Lontong", 4000]
-    ],
-    "Ayam": [
-      ["Ayam goreng", 12000],
-      ["Ayam bakar", 13000],
-      ["Ayam balado", 12000],
-      ["Ayam semur kecap", 12000],
-      ["Ayam opor", 12000],
-      ["Ayam goreng tepung", 12000],
-      ["Sayap ayam goreng", 8000],
-      ["Ati ampela", 6000]
-    ],
-    "Ikan & Seafood": [
-      ["Ikan tongkol balado", 8000],
-      ["Ikan kembung goreng", 9000],
-      ["Ikan bandeng goreng", 10000],
-      ["Lele goreng", 10000],
-      ["Ikan pindang", 8000],
-      ["Ikan asin", 4000],
-      ["Teri kacang", 4000],
-      ["Cumi balado", 12000],
-      ["Udang balado", 12000]
-    ],
-    "Daging": [
-      ["Rendang", 15000],
-      ["Semur daging", 15000],
-      ["Empal goreng", 14000],
-      ["Paru goreng", 10000],
-      ["Kikil cabai", 10000],
-      ["Babat", 10000]
-    ],
-    "Telur": [
-      ["Telur dadar", 5000],
-      ["Telur ceplok", 5000],
-      ["Telur balado", 5000],
-      ["Telur semur", 5000],
-      ["Telur puyuh balado", 4000]
-    ],
-    "Tahu, Tempe & Gorengan": [
-      ["Tempe orek", 3000],
-      ["Tempe goreng", 2000],
-      ["Tahu goreng", 2000],
-      ["Tahu semur", 3000],
-      ["Tempe mendoan", 2000],
-      ["Tahu isi", 2500],
-      ["Bakwan", 2000],
-      ["Perkedel kentang", 3000],
-      ["Sambal goreng kentang", 4000]
-    ],
-    "Sayur": [
-      ["Sayur asem", 3000],
-      ["Sayur sop", 3000],
-      ["Sayur lodeh", 3000],
-      ["Sayur bayam", 3000],
-      ["Tumis kangkung", 4000],
-      ["Capcay", 5000],
-      ["Terong balado", 4000],
-      ["Tumis buncis", 4000],
-      ["Oseng kacang panjang", 4000],
-      ["Tumis labu siam", 3000],
-      ["Daun singkong", 3000],
-      ["Tumis pare", 4000],
-      ["Tumis toge", 3000],
-      ["Jengkol balado", 8000],
-      ["Mie goreng", 4000],
-      ["Bihun goreng", 4000]
-    ],
-    "Tambahan": [
-      ["Sambal", 0],
-      ["Kuah sayur", 0],
-      ["Kerupuk", 1000],
-      ["Kerupuk kulit", 2000]
-    ],
-    "Minuman": [
-      ["Es teh manis", 4000],
-      ["Teh tawar hangat", 2000],
-      ["Es jeruk", 5000],
-      ["Air mineral", 4000],
-      ["Kopi hitam", 4000]
+  "_catatan": "Menu dan perkiraan harga per tempat untuk halaman web, dari Siggy. Boleh diubah. Tempat yang tidak ada di sini cukup diisi teks bebas.",
+  "Geprek Jo": {
+    "Menu": [
+      ["Nasi single", 11000],
+      ["Nasi double", 13000],
+      ["Ala carte (tanpa nasi)", 11000]
     ]
   },
-  "Nasi Padang": {
-    "Nasi": [
-      ["Nasi putih", 6000],
-      ["Nasi setengah", 4000]
+  "Geprek Sopmod (Tanah Apit)": {
+    "Menu": [
+      ["Nasi single", 12000],
+      ["Nasi satu setengah", 14000],
+      ["Nasi double", 16000],
+      ["Ala carte (tanpa nasi)", 11000]
+    ]
+  },
+  "Geprek Clee": {
+    "Menu": [
+      ["Nasi single", 10000],
+      ["Nasi double", 12000]
+    ]
+  },
+  "Geprek Bunkan": {
+    "Nasi geprek": [
+      ["Nasi Geprek Paha Atas", 15000],
+      ["Nasi Geprek Paha Bawah", 15000],
+      ["Nasi Geprek Dada", 16000],
+      ["Nasi Geprek Sayap", 16000]
     ],
-    "Lauk": [
-      ["Rendang", 18000],
-      ["Ayam pop", 16000],
-      ["Ayam bakar", 16000],
-      ["Ayam gulai", 16000],
-      ["Ayam balado", 16000],
-      ["Gulai tunjang (kikil)", 15000],
-      ["Gulai otak", 15000],
-      ["Dendeng balado", 18000],
-      ["Gulai ikan kakap", 18000],
-      ["Ikan bakar", 17000],
-      ["Telur dadar padang", 7000],
-      ["Telur balado", 6000],
-      ["Perkedel", 4000],
-      ["Paru goreng", 12000],
-      ["Udang balado", 15000]
+    "Ala carte": [
+      ["Geprek Paha Atas tanpa nasi", 10000],
+      ["Geprek Paha Bawah tanpa nasi", 10000],
+      ["Geprek Dada tanpa nasi", 11000],
+      ["Geprek Sayap tanpa nasi", 11000],
+      ["Ayam Penyet Paha", 15000],
+      ["Ayam Penyet Dada", 16000],
+      ["Sop Daging Sapi", 18000],
+      ["Soto Daging Sapi", 18000],
+      ["Soto Ayam", 18000],
+      ["Nasi Goreng Spesial", 17000],
+      ["Nasi Uduk Serundeng", 6000],
+      ["Nasi Putih", 5000],
+      ["Nasi Daun Jeruk", 6000],
+      ["Tahu Goreng", 3000],
+      ["Tempe Goreng", 3000],
+      ["Sate Kulit", 5000],
+      ["Sate Ati Ampela", 5000],
+      ["Sate Pala Ayam", 5000],
+      ["Es Teh Manis", 5000],
+      ["Es Jeruk", 10000],
+      ["Air Putih Botol Tanggung", 3000]
+    ]
+  },
+  "Bakso Rudal Tetelan": {
+    "Bakso": [
+      ["Bakso rudal", 16000],
+      ["Bakso urat", 16000],
+      ["Bakso kecil", 16000],
+      ["Bakso rudal + tetelan", 23000],
+      ["Bakso urat + tetelan", 23000],
+      ["Bakso rudal + tahu", 20000],
+      ["Bakso urat + tahu", 20000],
+      ["Bakso rudal + tahu + tetelan", 27000],
+      ["Bakso spesial", 35000]
     ],
-    "Sayur & Tambahan": [
-      ["Daun singkong", 0],
-      ["Gulai nangka", 0],
-      ["Sambal ijo", 0],
-      ["Sambal merah", 0],
-      ["Kerupuk kulit", 3000]
+    "Mie ayam": [
+      ["Mie ayam biasa", 12000],
+      ["Mie ayam bakso kecil", 18000],
+      ["Mie ayam bakso rudal", 22000],
+      ["Mie ayam bakso urat", 22000],
+      ["Mie ayam + tetelan", 18000],
+      ["Mie ayam bakso kecil + tetelan", 24000],
+      ["Mie ayam bakso rudal + tetelan", 28000],
+      ["Mie ayam bakso urat + tetelan", 28000]
     ],
     "Minuman": [
-      ["Es teh manis", 5000],
-      ["Es jeruk", 6000],
-      ["Air mineral", 4000]
+      ["Jeruk (es/hangat)", 8000],
+      ["Teh manis (es/hangat)", 5000],
+      ["S-Tee", 5000],
+      ["Air mineral", 5000],
+      ["Teh tawar (es/hangat)", 2000],
+      ["Es batu", 1000],
+      ["Es teler / es buah", 15000]
+    ]
+  },
+  "Ayam Baput Clee THB": {
+    "Nasi jeruk": [
+      ["Nasi jeruk + ayam", 18000],
+      ["Nasi jeruk + kulit", 16000]
+    ],
+    "Nasi putih": [
+      ["Nasi putih + ayam", 17000],
+      ["Nasi putih + kulit", 15000]
+    ]
+  },
+  "Tianlala": {
+    "Es krim": [
+      ["Ice Cream cone", 8000],
+      ["Yogurt Ice Cream", 8000],
+      ["Strawberry Sundae", 15000],
+      ["Mango Sundae", 16000],
+      ["Chocolate Oreo Sundae", 16000],
+      ["Brown Sugar Boba Sundae", 16000]
+    ],
+    "Fruit tea": [
+      ["Ice Fresh Lemonade", 10000],
+      ["Peach Oolong Tea", 10000],
+      ["Jasmine Green Tea", 10000],
+      ["Ice Lemon Tea", 12000],
+      ["Milky Mango", 15000],
+      ["Tropical Passion Fruit Tea", 16000],
+      ["Mango Passion Fruit Tea", 16000],
+      ["Peach Crystal Tea", 18000],
+      ["Watermelon Explosion", 18000],
+      ["Fresh Fruit Tea Bucket", 26000]
+    ],
+    "Milk tea": [
+      ["Blooming Jasmine Milk Tea", 20000],
+      ["Peach Oolong Milk Tea", 20000],
+      ["Signature Earl Grey Milk Tea", 20000],
+      ["Floral Earl Grey Milk Tea", 22000],
+      ["Da Hong Pao Milk Tea", 22000],
+      ["Brown Sugar Boba Milk Tea M", 19000],
+      ["Brown Sugar Boba Milk Tea L", 22000],
+      ["Chocolate Oreo Milk Tea M", 19000],
+      ["Chocolate Oreo Milk Tea L", 22000],
+      ["Happy Family Bucket", 26000]
+    ],
+    "Teapresso": [
+      ["Blooming Jasmine Teapresso", 22000],
+      ["Peach Oolong Teapresso", 22000],
+      ["Earl Grey Teapresso", 22000],
+      ["Da Hong Pao Teapresso", 22000]
+    ],
+    "Kopi": [
+      ["Iced Americano", 15000],
+      ["Iced Mocha Float", 18000]
+    ],
+    "Shaker": [
+      ["Shake-a-Mango Tea", 22000],
+      ["Mango Pudding Smoothies", 22000]
+    ],
+    "Topping": [
+      ["Tambah topping", 2000]
+    ]
+  },
+  "Mixue": {
+    "Es krim": [
+      ["Ice Cream cone", 8000],
+      ["Boba Sundae", 16000],
+      ["Yellow Peach Sundae", 16000],
+      ["Pink Peach Sundae", 16000],
+      ["Kiwi Sundae", 16000],
+      ["O-Choco Lucky Sundae", 16000],
+      ["Strawberry Lucky Sundae", 16000],
+      ["Mango Sundae", 16000],
+      ["Blueberry Sundae", 16000]
+    ],
+    "Fruit tea": [
+      ["Fresh Squeezed Lemonade", 10000],
+      ["Lemon Black Tea", 12000],
+      ["Lemon Jasmine Tea", 12000],
+      ["Blueberry Jasmine Tea", 15000],
+      ["Strawberry Peach Jasmine Tea", 16000],
+      ["Vitamin C Kiwi Tea", 16000],
+      ["Peach Black Tea", 16000],
+      ["Peach Jasmine Tea", 16000],
+      ["Creamy Blueberry", 16000],
+      ["Strawberry Crystal Ball Tea", 18000],
+      ["Creamy Mango Boba", 19000]
+    ],
+    "Milk tea": [
+      ["Jasmine Milk Tea", 12000],
+      ["Jasmine O-Choco Milk Tea", 16000],
+      ["Milky Fruity Berry", 16000],
+      ["Milky Fruity Kiwi", 16000],
+      ["Brown Sugar Boba Milk Tea", 19000],
+      ["Toffee Hazelnut Milk Tea", 19000],
+      ["O-Choco Milk Tea", 20000],
+      ["Twin Topping Milk Tea M", 19000],
+      ["Twin Topping Milk Tea L", 22000],
+      ["Classic Milk Tea M", 19000],
+      ["Classic Milk Tea L", 22000],
+      ["Super Triple Milk Tea", 22000]
+    ],
+    "Kopi": [
+      ["Latte", 15000],
+      ["Brown Sugar Latte", 17000],
+      ["Ice Cream Latte", 17000],
+      ["Black Tea Latte", 17000],
+      ["Ice Cream Mocha", 19000],
+      ["Ice Cream Toffee Hazelnut Latte", 19000]
+    ],
+    "Topping": [
+      ["Tambah topping", 2000]
+    ]
+  },
+  "Ketoprak Jari2": {
+    "Ketoprak": [
+      ["Ketoprak", 15000],
+      ["Ketoprak + telor dadar", 18000]
+    ]
+  },
+  "Gado2 Mamang Resing": {
+    "Gado2": [
+      ["Gado2", 18000]
+    ]
+  },
+  "Mie Obama": {
+    "Mie": [
+      ["Mie Obama", 21000]
+    ]
+  },
+  "Nasi Padang Belakang Alfamart": {
+    "Nasi": [
+      ["Telor dadar", 14000],
+      ["Telor dadar + perkedel", 14000],
+      ["Ayam goreng dada", 16000],
+      ["Ayam goreng paha atas", 16000],
+      ["Ayam bakar paha atas", 16000],
+      ["Rendang", 18000]
+    ]
+  },
+  "Nescafe": {
+    "Kopi": [
+      ["Single shot", 5000],
+      ["Double shot", 7000],
+      ["Triple shot", 9000],
+      ["Latte", 10000],
+      ["Coconut latte", 12000],
+      ["Neslo", 13000],
+      ["Kitkat", 13000]
+    ],
+    "Non kopi": [
+      ["Lemon tea", 5000],
+      ["Blackcurrant", 5000],
+      ["Matcha latte", 13000]
+    ]
+  },
+  "Kuruyuk": {
+    "Paket nasi": [
+      ["Nasi + sayap", 13000],
+      ["Nasi + paha bawah", 14000],
+      ["Nasi + dada", 16000],
+      ["Nasi + paha atas", 16000]
+    ],
+    "Tanpa nasi": [
+      ["Sayap", 8500],
+      ["Paha bawah", 9500],
+      ["Dada", 11500],
+      ["Paha atas", 11500],
+      ["Nasi putih", 4500]
+    ],
+    "Geprek ayam bawang": [
+      ["Geprek sayap", 17000],
+      ["Geprek paha bawah", 18000],
+      ["Geprek dada / paha atas", 20000],
+      ["Geprek sambal ijo", 21000],
+      ["Geprek keju", 23000]
+    ],
+    "Tambahan saus": [
+      ["Sableng", 4500],
+      ["Asem manis", 4500],
+      ["Lada hitam", 7500],
+      ["Keju", 7500]
+    ],
+    "Lainnya": [
+      ["Original Burger", 12000],
+      ["Blackburger", 12000],
+      ["Cheese Blackburger", 15000],
+      ["Potato Stick", 8000],
+      ["Hot Sis", 10000],
+      ["Super HotSis", 16000],
+      ["Chick Soup", 12500],
+      ["Spaghetti", 12500]
+    ]
+  },
+  "Mie Ayam Jamur Masto": {
+    "Mie": [
+      ["Mie ayam", 15000],
+      ["Mie ayam jamur", 16000],
+      ["Mie lebar ayam", 15000],
+      ["Mie lebar ayam jamur", 16000],
+      ["Kwetiau ayam", 15000],
+      ["Kwetiau ayam jamur", 16000],
+      ["Bihun ayam", 15000],
+      ["Bihun ayam jamur", 16000],
+      ["Mie spesial", 24000],
+      ["Mie porsi jumbo", 28000]
+    ],
+    "Pangsit & bakso": [
+      ["Pangsit kuah (5 pcs)", 13000],
+      ["Pangsit kuah (8 pcs)", 17000],
+      ["Bakso kuah (6 pcs)", 15000],
+      ["Pangsit bakso (mix)", 20000]
+    ],
+    "Topping": [
+      ["Extra pangsit (2 pcs)", 3000],
+      ["Extra bakso (2 pcs)", 5000],
+      ["Extra ayam/jamur", 5000]
+    ],
+    "Minuman": [
+      ["Es jeruk peras", 7000],
+      ["Teh manis (panas/dingin)", 4000],
+      ["Teh tawar (panas/dingin)", 2000],
+      ["Teh botol", 5000],
+      ["S-Tee", 5000],
+      ["Mineral botol", 4000],
+      ["Mineral gelas", 1000]
+    ]
+  },
+  "Mie Ayam Pangeran Alpha Store": {
+    "Mie": [
+      ["Mie ori", 13000],
+      ["Mie yamin", 13000],
+      ["Mie ijo", 14000],
+      ["Mie lebar", 14000],
+      ["Mie bakso", 17000],
+      ["Mie pangsit", 16000],
+      ["Mie ceker", 16000],
+      ["Mie komplit", 23000],
+      ["Pangsit kuah (4 pcs)", 12000]
+    ],
+    "Mie cabe ulek": [
+      ["Mie cabe ulek level 1", 13000],
+      ["Mie cabe ulek level 2", 15000],
+      ["Mie cabe ulek level 3", 16000],
+      ["Mie cabe ulek level 4", 17000],
+      ["Mie cabe ulek level 5", 18000]
+    ],
+    "Chili oil": [
+      ["Mie chili oil", 16000],
+      ["Mie chili oil bakso", 20000],
+      ["Mie chili oil pangsit", 19000],
+      ["Mie chili oil ceker", 19000],
+      ["Mie chili oil komplit", 26000],
+      ["Pangsit chili oil (4 pcs)", 16000]
+    ],
+    "Topping": [
+      ["Pangsit rebus (1 pcs)", 3000],
+      ["Bakso (2 pcs)", 4000],
+      ["Ceker (1 pcs)", 3000]
+    ],
+    "Minuman": [
+      ["Es tawar", 2000],
+      ["Teh tawar (panas/es)", 2000],
+      ["Teh manis (panas/es)", 5000],
+      ["Le Minerale es", 6000],
+      ["Teh Pucuk", 6000],
+      ["Nipis madu es", 6000],
+      ["Kopi panas", 5000],
+      ["Es kopi", 7000],
+      ["Jeruk (hangat/es)", 7000],
+      ["Susu panas", 5000],
+      ["Es susu", 6000],
+      ["Es Nutrisari", 5000]
+    ]
+  },
+  "Es Teh Cina": {
+    "Teh": [
+      ["Hy Tea", 5000],
+      ["Hy Green Tea (teh ijo)", 5000],
+      ["Hy Green Tea Jeruk", 8000],
+      ["Green Tea Susu", 8000],
+      ["Es Teh Tarik", 8000],
+      ["Es Matcha Latte", 8000],
+      ["Thai Tea", 8000],
+      ["Es Milo Green Tea", 10000],
+      ["Es Bunga Telang", 5000]
+    ],
+    "Jeruk, lemon, sonkit": [
+      ["Es Jeruk Besar", 10000],
+      ["Es Sonkit Kiamboy", 12000],
+      ["Es Sonkit Kecil", 7000],
+      ["Es Sonkit Besar Original", 10000],
+      ["Es Lemon Tea Besar", 12000],
+      ["Es Lemon Murni Besar", 12000],
+      ["Es Jeruk Nipis Kecil", 7000],
+      ["Es Jeruk Nipis Besar", 12000],
+      ["Es Nutrisari Sweet Mango", 5000]
+    ],
+    "Tebu": [
+      ["Es Tebu Jumbo", 15000],
+      ["Es Tebu Jumbo Nipis", 17000],
+      ["Es Tebu Besar", 10000],
+      ["Es Tebu Besar Nipis", 12000],
+      ["Es Tebu Kecil", 7000],
+      ["Tebu Tanpa Es", 12000]
+    ],
+    "Kopi, coklat, susu": [
+      ["Susu Soda Gembira", 6000],
+      ["Es Susu Soda", 12000],
+      ["Es Coffee Original Nescafe", 5000],
+      ["Es Coffee Susu Nescafe", 8000],
+      ["Es Good Day Freeze", 8000],
+      ["Es Good Day Cappuccino", 8000],
+      ["Es Coklat Besar", 10000],
+      ["Es Coklat Kecil", 6000],
+      ["Es Milo", 7000],
+      ["Pop Ice", 5000],
+      ["Extrajoss Susu", 7000],
+      ["Beng Beng", 7000],
+      ["Kukubima Susu", 7000]
+    ]
+  },
+  "Es Teh non Cina": {
+    "Menu": [
+      ["Es Teh", 5000]
     ]
   }
 }
