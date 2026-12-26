@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview web: Kyou titip makan</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@1,800;1,900&amp;family=Nunito:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFF1C9}
+a{color:#2B1B0B}a:hover{color:#6E5A2E}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:3px solid #1F7F8A;outline-offset:3px}
+.pita{background-image:linear-gradient(96deg,#FF9C3E,#FFC24A)}
+.baris{position:relative;isolation:isolate}
+.baris:before{content:"";position:absolute;z-index:-1;inset:0 -14px;border-radius:12px;background:linear-gradient(96deg,#FFB04A,#FFD76B);transform:scaleX(0);transform-origin:0 50%;transition:transform .18s ease-out}
+.baris:hover:before,.baris:focus-visible:before{transform:none}
+.panel{background:#FFFDF5;border-radius:20px;margin-top:30px}
+.kepala{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:0 var(--tepi)}
+.utama{--tepi:clamp(14px,2.2vw,28px)}.samping{--tepi:22px}
+.judul{margin:0;min-width:0;font:italic 900 clamp(29px,3.1vw,40px)/1.16 Kanit,sans-serif}.samping .judul{font-size:27px}
+.tab{display:flex;gap:4px;margin-top:14px;padding:5px;border-radius:16px;background:#FFF1C9}.tab button{min-height:46px;padding:0 20px;border-radius:12px;font-weight:800;white-space:nowrap}.tab button[aria-pressed=true]{background:#FFC94A}
+.hitung{flex:none;margin-top:14px;padding:4px 14px;border-radius:99px;background:#FFF1C9;font-weight:800;font-size:16px}
+.orang{display:flex;align-items:center;gap:14px;min-width:0}.orang i{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:20px}.orang h3{margin:0;font:italic 800 30px/1.2 Kanit,sans-serif}
+.g1 .judul{margin:-24px 0 0 -4px;padding:3px 26px 6px 21px;border:4px solid #FFF;border-radius:16px;background:linear-gradient(96deg,#FF8A1F,#FFB23A);box-shadow:4px 5px 0 #C9500A;transform:rotate(-2deg)}.g1 .samping .judul{margin-top:-20px;padding:2px 20px 4px 16px}
+.samping .kepala{flex-wrap:nowrap;gap:8px}.hitung{white-space:nowrap}
+
+
+@media (max-width:640px){.tab{width:100%}.tab button{flex:1;padding:0 8px;text-align:center}}
+.stiker{border:4px solid #FFFFFF;box-shadow:5px 6px 0 #EE6C14}
+.kartu{transition:transform .16s ease-out,box-shadow .16s ease-out}.kartu:hover{transform:translate(-3px,-4px);box-shadow:9px 11px 0 #EE6C14}
+.sapa{justify-content:flex-end}@media (max-width:980px){.samping{margin-top:12px}}@media (max-width:820px){.sapa{justify-content:center}}
+.geser{transition:transform .18s ease-out}.geser:hover{transform:translateX(8px)}
+.aika{transition:transform .25s ease-out;transform-origin:50% 100%}.sapa:hover .aika{transform:scale(1.015)}
+.masuk{animation:masuk .4s cubic-bezier(.2,1.4,.4,1)}@keyframes masuk{from{transform:rotate(-10deg) scale(1.6);opacity:0}}
+input::placeholder,textarea::placeholder{color:#75694F;opacity:1}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="g1">
+<div id="akar"></div>
+<script type="text/plain" id="cetakan">
+<div style="position: relative; min-height: 100vh; background-color: #FFF1C9; display: flex; flex-direction: column; color: #2B1B0B; font-family: Nunito, 'Segoe UI', sans-serif; font-weight: 600; font-size: 17px; line-height: 1.45; overflow-x: clip">
+
+<header style="position: relative; overflow: hidden; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.14) 0 2px, rgba(255,255,255,0) 2px 5px), {{ langit }}">
+<div aria-hidden="true" style="position: absolute; left: -90px; top: -120px; width: 300px; height: 300px; border-radius: 50%; background-image: radial-gradient(circle at 60% 60%, rgba(255,252,236,0.55), rgba(255,250,230,0.12) 70%)"></div>
+<div style="position: relative; max-width: 1240px; margin: 0 auto; padding: clamp(24px, 3.4vw, 46px) clamp(16px, 4vw, 40px) 32px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; row-gap: 18px">
+<div style="position: relative; z-index: 1; flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 20px">
+<h1 style="margin: 0; width: min(100%, 600px)"><img src="gambar/logo-1.webp" width="1200" height="572" alt="Kyou titip makan" style="display: block; width: 100%; height: auto"></h1>
+<div class="stiker" style="max-width: 100%; display: flex; align-items: stretch; margin-left: clamp(0px, 1vw, 10px); border-radius: 16px; overflow: hidden; background: #FFFFFF">
+<div style="display: flex; align-items: center; gap: clamp(8px, 1vw, 12px); padding: 7px clamp(10px, 1.4vw, 18px) 7px clamp(12px, 1.4vw, 16px)"><span style="font-family: Kanit, sans-serif; font-style: italic; font-weight: 800; font-size: clamp(28px, 2.6vw, 34px); line-height: 1.1">12/23</span><span style="font-weight: 800; line-height: 1.15">Rabu<span style="display: block; font-size: 15px">{{ cuaca }}</span></span>
+<sc-if value="{{ cerah }}"><svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="10" fill="#FF8A1F"/><path d="M24 3V9M24 39V45M3 24H9M39 24H45M9 9L13.500 13.500M34.500 34.500L39 39M39 9L34.500 13.500M13.500 34.500L9 39" stroke="#FF8A1F" stroke-width="5" stroke-linecap="round"/></svg></sc-if>
+<sc-if value="{{ hujan }}"><svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 26C5 14 13 7 24 7S43 14 43 26Z" fill="#FF8A1F"/><path d="M24 26V38C24 44 16 44 16 38" fill="none" stroke="#2B1B0B" stroke-width="4" stroke-linecap="round"/></svg></sc-if></div>
+<div style="background: #FFD35A; padding: 7px clamp(12px, 1.5vw, 20px); white-space: nowrap; font-weight: 700; font-size: 15px; line-height: 1.2; display: flex; flex-direction: column; justify-content: center"><span style="font-weight: 800; font-size: 18px">Tutup 11:40</span>1 jam 35 mnt lagi</div>
+</div>
+</div>
+<div style="position: relative; flex: 1 1 300px; margin-bottom: -160px">
+<div aria-hidden="true" style="position: absolute; right: -110px; bottom: -300px; width: 680px; height: 680px; border-radius: 50%; background-image: radial-gradient(circle, rgba(255,246,205,0.75) 0 39%, rgba(255,250,230,0) 39.5% 47%, rgba(255,250,230,0.5) 47.5% 51%, rgba(255,250,230,0) 51.5% 61%, rgba(255,250,230,0.3) 61.5% 69%, rgba(255,250,230,0) 69.5%)"></div>
+<button class="sapa" onClick="{{ ngobrol }}" aria-label="Ngobrol sama Aika" style="position: relative; z-index: 2; width: 100%; display: flex">
+<img class="aika" src="gambar/aika.webp" width="900" height="1175" alt="Aika dengan kerudung putih dan celemek merah" style="display: block; width: clamp(290px, 32vw, 420px); height: auto">
+</button>
+</div>
+</div>
+<div style="position: relative; z-index: 3; margin-top: 56px; padding-right: 5px">
+<div class="stiker" style="background: #FFFDF5; border-color: #FFFDF5; border-radius: 20px; display: flex; align-items: center; gap: 16px; min-height: 112px; padding: 34px 18px 16px clamp(20px, 2.6vw, 34px)">
+<p role="status" style="flex: 1; min-width: 0; margin: 0; font-weight: 700; font-size: clamp(20px, 1.9vw, 25px); line-height: 1.35">{{ ucapan }}</p>
+<button onClick="{{ ngobrol }}" aria-label="Lanjut ngobrol" style="flex: none; width: 48px; height: 48px; border-radius: 50%; background: #FFD35A; display: grid; place-items: center"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 3L15 11L7 19" fill="none" stroke="#2B1B0B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div>
+<div style="position: absolute; left: clamp(12px, 1.6vw, 22px); top: -36px; background: linear-gradient(96deg, #FF8A1F, #FFB23A); border: 4px solid #FFFFFF; border-radius: 16px; box-shadow: 4px 5px 0 #C9500A; padding: 0 26px 2px 22px; transform: rotate(-3deg); font-family: Kanit, sans-serif; font-style: italic; font-weight: 900; font-size: clamp(38px, 3.6vw, 48px); line-height: 1.22; color: #2B1B0B">Aika</div>
+</div>
+</div>
+</header>
+
+<div style="flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 40px; display: flex; flex-wrap: wrap; gap: 32px 36px; align-items: flex-start">
+<main ref="{{ utama }}" style="flex: 999 1 560px; min-width: 0; scroll-margin-top: 24px">
+<div class="panel utama">
+<div class="kepala"><h2 class="judul"><span>{{ judul }}</span></h2>
+<nav class="tab" aria-label="Halaman"><button onClick="{{ keNitip }}" aria-pressed="{{ tabNitip }}">Nitip</button><button onClick="{{ keTagihan }}" aria-pressed="{{ diTagihan }}">Tagihan Rp48.000</button></nav></div>
+
+<sc-if value="{{ diTempat }}">
+<section>
+<div style="padding: 20px clamp(14px, 2.2vw, 28px) 26px">
+<h3 style="margin: 0 0 14px; background: #FFE9AE; border-radius: 12px; padding: 7px 16px; font-size: 17px; font-weight: 800">Sudah ada yang nitip</h3>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 20px 22px; padding-right: 6px; margin-bottom: 38px">
+<sc-for list="{{ rame }}" as="t">
+<button class="stiker kartu" onClick="{{ t.buka }}" style="grid-column: {{ t.lebar }}; position: relative; overflow: hidden; min-height: {{ t.tinggi }}; border-radius: 20px; padding: 16px 20px 16px 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; background: {{ t.latar }}">
+<span aria-hidden="true" style="position: absolute; right: -70px; top: -90px; width: 260px; height: 260px; border-radius: 50%; background-image: radial-gradient(circle, rgba(255,255,255,0.34) 0 24%, rgba(255,255,255,0) 24.5% 36%, rgba(255,255,255,0.3) 36.500% 46%, rgba(255,255,255,0) 46.500% 58%, rgba(255,255,255,0.24) 58.500% 69%, rgba(255,255,255,0) 69.500%)"></span>
+<span style="position: relative; font-family: Kanit, sans-serif; font-style: italic; font-weight: 800; font-size: {{ t.huruf }}; line-height: 1.12">{{ t.nama }}</span>
+<span style="position: relative; display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="flex: none; display: flex; padding-left: 8px"><sc-for list="{{ t.wajah }}" as="w"><span style="width: 42px; height: 42px; margin-left: -8px; border-radius: 50%; border: 3px solid #FFFFFF; background: {{ w.warna }}; display: grid; place-items: center; font-weight: 800; font-size: 17px; line-height: 1">{{ w.huruf }}</span></sc-for></span><span style="flex: 1; min-width: 0; font-weight: 700; line-height: 1.25">{{ t.siapa }}</span><span style="flex: none; font-weight: 800; background: #FFFDF5; border-radius: 99px; padding: 5px 14px; font-size: 16px">{{ t.n }} orang</span></span>
+</button>
+</sc-for>
+</div>
+<h3 style="margin: 0 0 14px; background: #FFE9AE; border-radius: 12px; padding: 7px 16px; font-size: 17px; font-weight: 800">Tempat lain</h3>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); column-gap: 52px; padding: 0 16px">
+<sc-for list="{{ sepi }}" as="t">
+<button class="baris" onClick="{{ t.buka }}" style="display: flex; flex-direction: column; justify-content: center; min-height: 66px; padding: 9px 0; border-bottom: 1px solid #FFE3A3">
+<span style="font-weight: 800; font-size: 18px; line-height: 1.25">{{ t.nama }}</span><span style="font-size: 16px; line-height: 1.35">{{ t.ket }}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{ diMenu }}">
+<section>
+<div style="padding: 20px clamp(14px, 2.2vw, 28px) 26px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px"><button onClick="{{ ganti }}" style="min-height: 44px; padding: 0 18px 0 12px; border-radius: 12px; border: 2px solid #FFC24A; font-weight: 700; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"><path d="M15 3L7 11L15 19" fill="none" stroke="#2B1B0B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>Ganti tempat</button>
+<sc-if value="{{ adaKategori }}">
+<sc-for list="{{ kategori }}" as="k">
+<button onClick="{{ k.pilih }}" aria-pressed="{{ k.on }}" style="min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 600; font-size: 17px; background: {{ k.bg }}; color: {{ k.fg }}"><span style="display: block">{{ k.nama }}</span></button>
+</sc-for>
+</sc-if>
+</div>
+<sc-for list="{{ grup }}" as="g">
+<div style="margin-bottom: 18px">
+<h3 style="margin: 0 0 6px; background: #FFE9AE; border-radius: 12px; padding: 7px 16px; font-size: 17px; font-weight: 800">{{ g.nama }}</h3>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); column-gap: 20px; row-gap: 2px">
+<sc-for list="{{ g.isi }}" as="m">
+<div style="display: flex; align-items: center; min-height: 54px; padding: 0 4px 0 12px; border-radius: 12px; background: {{ m.bg }}; color: {{ m.fg }}">
+<button onClick="{{ m.tambah }}" aria-label="{{ m.label }}" style="flex: 1; min-width: 0; min-height: 54px; padding: 6px 8px 6px 0; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 10px"><span style="flex: 1 1 120px; min-width: 0; line-height: 1.25">{{ m.nama }}</span><span style="flex: none; font-weight: 700; color: {{ m.rp }}">{{ m.harga }}</span></button>
+<sc-if value="{{ m.ada }}">
+<span style="display: flex; align-items: center"><button onClick="{{ m.kurang }}" aria-label="{{ m.labelKurang }}" style="width: 44px; height: 44px; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 9H16" stroke="currentColor" stroke-width="3"/></svg></button><span style="min-width: 20px; text-align: center; font-weight: 700; font-size: 21px">{{ m.n }}</span><button onClick="{{ m.tambah }}" aria-label="{{ m.label }}" style="width: 44px; height: 44px; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 9H16M9 2V16" stroke="currentColor" stroke-width="3"/></svg></button></span>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<sc-for list="{{ opsi }}" as="o">
+<div role="group" aria-label="{{ o.nama }}" style="margin: 20px 0 0"><p style="margin: 0 0 8px; font-weight: 700">{{ o.nama }}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{ o.isi }}" as="x"><button onClick="{{ x.pilih }}" aria-pressed="{{ x.on }}" style="min-height: 46px; padding: 0 20px; border-radius: 12px; font-weight: 600; background: {{ x.bg }}; color: {{ x.fg }}"><span style="display: block">{{ x.nama }}</span></button></sc-for></div></div>
+</sc-for>
+<sc-if value="{{ bebas }}">
+<label for="detail" style="display: block; margin: 0 0 8px; font-weight: 700">Mau nitip apa?</label>
+<textarea id="detail" value="{{ detail }}" onChange="{{ isiDetail }}" maxlength="200" placeholder="Misalnya siomay depan kantor, 1 porsi" style="display: block; width: 100%; min-height: 96px; padding: 14px 16px; border: 2px solid #F0912E; border-radius: 14px; background: #FFFDF5; color: #2B1B0B; font: inherit"></textarea>
+</sc-if>
+<label for="catatan" style="display: block; margin: 22px 0 8px; font-weight: 700">Catatan, boleh kosong</label>
+<input id="catatan" value="{{ catatan }}" onChange="{{ isiCatatan }}" maxlength="150" placeholder="Misalnya sambal dipisah" style="display: block; width: 100%; height: 54px; padding: 0 16px; border: 2px solid #F0912E; border-radius: 14px; background: #FFFDF5; color: #2B1B0B; font: inherit">
+<div class="pita" style="position: sticky; bottom: 12px; z-index: 3; margin-top: 24px; border-radius: 18px; border: 4px solid #FFFFFF; box-shadow: 0 5px 0 #EE6C14; padding: 12px 12px 12px clamp(18px, 2.2vw, 26px); display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<div style="flex: 1; min-width: 0"><span style="display: block; font-family: Kanit, sans-serif; font-style: italic; font-weight: 800; font-size: clamp(23px, 2.3vw, 30px); line-height: 1.15">{{ total }}</span><span style="display: block; font-size: 16px; line-height: 1.3">{{ ringkas }}</span></div>
+<button onClick="{{ simpan }}" style="flex: none; min-height: 54px; padding: 0 clamp(18px, 2.4vw, 28px); border-radius: 12px; background: #2B1B0B; color: #FFD96B; font-weight: 800; font-size: 18px">Simpan titipan</button>
+</div>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{ diNota }}">
+<section>
+<div style="padding: 20px clamp(14px, 2.2vw, 28px) 26px"><div style="max-width: 620px; margin: 0 auto">
+<div style="position: relative; z-index: 1; margin: 0 0 -34px"><img class="masuk" src="gambar/masuk.webp" width="1200" height="554" alt="Pesanan masuk!" style="display: block; width: min(100%, 500px); height: auto"></div>
+<div style="background: #FFF4D3; border-radius: 20px; padding: 48px 28px 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; border-bottom: 3px solid #FF9C3E; padding-bottom: 10px"><span style="font-family: Kanit, sans-serif; font-style: italic; font-weight: 800; font-size: 26px; line-height: 1.2">{{ nota.tempat }}</span><span style="flex: none; font-size: 16px">Dibeliin Citra</span></div>
+<sc-for list="{{ nota.isi }}" as="b"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #FFE3A3"><span>{{ b.nama }}</span><span style="flex: none; font-weight: 700">{{ b.harga }}</span></div></sc-for>
+<sc-if value="{{ nota.catatan }}"><p style="margin: 12px 0 0">Catatan: {{ nota.catatan }}</p></sc-if>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 16px"><span style="font-weight: 700">Perkiraan</span><span style="font-family: Kanit, sans-serif; font-style: italic; font-weight: 800; font-size: 38px; line-height: 1.1">{{ nota.total }}</span></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 0">
+<button onClick="{{ ubah }}" style="min-height: 52px; padding: 0 26px; border-radius: 12px; background: #FF9C3E; color: #2B1B0B; font-weight: 800"><span style="display: block">Ubah pesanan</span></button>
+<button onClick="{{ batal }}" style="min-height: 52px; padding: 0 26px; border-radius: 12px; background: #FFE9AE; color: #2B1B0B; font-weight: 800"><span style="display: block">{{ batalTeks }}</span></button>
+</div>
+</div>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{ diTagihan }}">
+<section>
+<div style="padding: 20px clamp(14px, 2.2vw, 28px) 26px">
+<sc-for list="{{ utang }}" as="u">
+<article style="background: #FFFFFF; border: 3px solid #FFD35A; border-radius: 18px; overflow: hidden; margin-bottom: 18px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 14px"><div class="orang"><i aria-hidden="true" style="background: {{ u.warna }}">{{ u.huruf }}</i><h3>{{ u.ke }}</h3></div><span style="flex: none; font: italic 800 clamp(27px, 2.8vw, 34px)/1.2 Kanit, sans-serif">{{ u.total }}</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin: 0 14px; border-radius: 14px; padding: 12px 14px 12px 18px; background: #FFF1C9">
+<div><span style="display: block; font-size: 16px; line-height: 1.3">{{ u.bank }}, a.n. {{ u.nama }}</span><span style="font-weight: 700; font-size: 24px; letter-spacing: 0.04em; user-select: all">{{ u.nomor }}</span></div>
+<button onClick="{{ u.salin }}" style="min-height: 46px; padding: 0 22px; border-radius: 12px; background: #2B1B0B; color: #FFD96B; font-weight: 800">{{ u.salinTeks }}</button>
+</div>
+<div style="padding: 6px 20px 10px"><sc-for list="{{ u.isi }}" as="b"><div style="display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: {{ b.garis }}"><span style="line-height: 1.35">{{ b.isi }}<span style="display: block; font-size: 16px; color: #6B4E2A">{{ b.tgl }}</span></span><span style="flex: none; font-weight: 700">{{ b.harga }}</span></div></sc-for></div>
+</article>
+</sc-for>
+<p style="margin: 0; background: #FFE9AE; border-radius: 14px; padding: 14px 18px">Sudah transfer? Buka tagihanmu di Discord, klik Sudah transfer, lalu upload screenshotnya. Nomor di atas cuma contoh.</p>
+</div>
+</section>
+</sc-if>
+</div>
+</main>
+
+<aside class="panel samping" style="flex: 1 1 340px; min-width: 0; padding-bottom: 12px">
+<div class="kepala" style="margin-bottom: 10px"><h2 class="judul"><span>Yang nitip</span></h2><span class="hitung">{{ jumlah }}</span></div>
+<div style="padding: 0 22px">
+<sc-for list="{{ orang }}" as="p">
+<div style="display: flex; align-items: flex-start; gap: 14px; padding: 12px; margin: 0 -12px; border-radius: 14px; background: {{ p.bg }}; color: {{ p.fg }}">
+<span aria-hidden="true" style="flex: none; width: 48px; height: 48px; border-radius: 50%; background: {{ p.warna }}; color: #2B1B0B; display: grid; place-items: center; font-weight: 700; font-size: 20px">{{ p.huruf }}</span>
+<div style="flex: 1; min-width: 0"><span style="display: block; font-weight: 700; font-size: 18px; line-height: 1.25">{{ p.nama }}</span><span style="display: block; font-size: 16px; line-height: 1.35; color: {{ p.tempatFg }}">{{ p.tempat }}</span><span style="display: block; font-size: 16px; line-height: 1.35">{{ p.isi }}</span></div>
+<div style="flex: none; text-align: right"><span style="display: block; font-weight: 700; line-height: 1.25">{{ p.harga }}</span><sc-if value="{{ p.bisa }}"><button onClick="{{ p.samain }}" aria-label="{{ p.label }}" style="min-height: 44px; font-weight: 800; font-size: 16px; color: #A84300; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px">Samain</button></sc-if></div>
+</div>
+</sc-for>
+</div>
+</aside>
+</div>
+<footer class="pita" style="padding: 14px clamp(16px, 4vw, 40px); font-weight: 700; font-size: 15px; text-align: center">Preview dengan data contoh. Gambar Aika oleh @iheartlinkk. Persona 4 milik Atlus.</footer>
+</div>
+</script>
+<script>
+const cetakan = document.getElementById('cetakan').textContent, akar = document.getElementById('akar');
+const pohon = (() => { const r = [], t = [r]; let i = 0;
+  for (const m of cetakan.matchAll(/<sc-(for|if)([^>]*)>|<\/sc-(for|if)>/g)) { t.at(-1).push(cetakan.slice(i, m.index)); i = m.index + m[0].length; if (m[1]) { const n = { k: m[1], a: m[2], c: [] }; t.at(-1).push(n); t.push(n.c); } else t.pop(); }
+  t.at(-1).push(cetakan.slice(i)); return r; })();
+const ambil = (v, p) => p.trim().split('.').reduce((a, k) => a?.[k], v), aman = x => String(x ?? '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+let aksi = [];
+const tulis = (ns, v) => ns.map(n => {
+  if (typeof n === 'string') return n.replace(/\s(onClick|onChange|ref)="{{([^}]+)}}"/g, (_, e, p) => ` data-${e.toLowerCase()}="${aksi.push(ambil(v, p)) - 1}"`).replace(/{{([^}]+)}}/g, (_, p) => aman(ambil(v, p)));
+  const p = n.a.match(/(?:list|value)="{{([^}]+)}}"/)[1];
+  if (n.k === 'if') return ambil(v, p) ? tulis(n.c, v) : '';
+  const nama = n.a.match(/as="(\w+)"/)[1]; return (ambil(v, p) || []).map(x => tulis(n.c, { ...v, [nama]: x })).join('');
+}).join('');
+const samakan = (a, b) => {                        // ubah yang beda saja, supaya ketikan dan animasi tidak terputus
+  for (let i = 0; i < Math.max(a.childNodes.length, b.childNodes.length); i++) {
+    const x = a.childNodes[i], y = b.childNodes[i];
+    if (!y) { while (a.childNodes.length > i) a.lastChild.remove(); break; }
+    if (!x) { a.append(y.cloneNode(true)); continue; }
+    if (x.nodeName !== y.nodeName) { x.replaceWith(y.cloneNode(true)); continue; }
+    if (x.nodeType === 3) { if (x.data !== y.data) x.data = y.data; continue; }
+    if (x.nodeType !== 1) continue;
+    for (const t of [...x.attributes]) if (!y.hasAttribute(t.name)) x.removeAttribute(t.name);
+    for (const t of y.attributes) if (x.getAttribute(t.name) !== t.value) x.setAttribute(t.name, t.value);
+    samakan(x, y);
+  }
+  for (const k of a === akar ? a.querySelectorAll('input,textarea') : []) { const n = k.getAttribute('value') ?? ''; if (k.value !== n) k.value = n; }
+};
+let halaman;
+const gambarUlang = () => { aksi = []; const t = document.createElement('div'); t.innerHTML = tulis(pohon, halaman.renderVals()); samakan(akar, t); for (const r of akar.querySelectorAll('[data-ref]')) aksi[r.dataset.ref](r); halaman.componentDidUpdate?.(); };
+class DCLogic { constructor(p) { this.props = p; } setState(x) { Object.assign(this.state, x); gambarUlang(); } }
+akar.addEventListener('click', e => { const t = e.target.closest('[data-onclick]'); if (t) aksi[t.dataset.onclick](e); });
+akar.addEventListener('input', e => { if (e.target.dataset.onchange) aksi[e.target.dataset.onchange](e); });
+
+const D = {"K":{"Geprek Jo":{"Menu":[["Nasi single",11000],["Nasi double",13000],["Ala carte (tanpa nasi)",11000]]},"Geprek Sopmod (Tanah Apit)":{"Menu":[["Nasi single",12000],["Nasi satu setengah",14000],["Nasi double",16000],["Ala carte (tanpa nasi)",11000]]},"Geprek Clee":{"Menu":[["Nasi single",10000],["Nasi double",12000]]},"Geprek Bunkan":{"Nasi geprek":[["Nasi Geprek Paha Atas",15000],["Nasi Geprek Paha Bawah",15000],["Nasi Geprek Dada",16000],["Nasi Geprek Sayap",16000]],"Ala carte":[["Geprek Paha Atas tanpa nasi",10000],["Geprek Paha Bawah tanpa nasi",10000],["Geprek Dada tanpa nasi",11000],["Geprek Sayap tanpa nasi",11000],["Ayam Penyet Paha",15000],["Ayam Penyet Dada",16000],["Sop Daging Sapi",18000],["Soto Daging Sapi",18000],["Soto Ayam",18000],["Nasi Goreng Spesial",17000],["Nasi Uduk Serundeng",6000],["Nasi Putih",5000],["Nasi Daun Jeruk",6000],["Tahu Goreng",3000],["Tempe Goreng",3000],["Sate Kulit",5000],["Sate Ati Ampela",5000],["Sate Pala Ayam",5000],["Es Teh Manis",5000],["Es Jeruk",10000],["Air Putih Botol Tanggung",3000]]},"Ayam Baput Clee THB":{"Nasi jeruk":[["Nasi jeruk + ayam",18000],["Nasi jeruk + kulit",16000]],"Nasi putih":[["Nasi putih + ayam",17000],["Nasi putih + kulit",15000]]},"Kuruyuk":{"Paket nasi":[["Nasi + sayap",13000],["Nasi + paha bawah",14000],["Nasi + dada",16000],["Nasi + paha atas",16000]],"Tanpa nasi":[["Sayap",8500],["Paha bawah",9500],["Dada",11500],["Paha atas",11500],["Nasi putih",4500]],"Geprek ayam bawang":[["Geprek sayap",17000],["Geprek paha bawah",18000],["Geprek dada / paha atas",20000],["Geprek sambal ijo",21000],["Geprek keju",23000]],"Tambahan saus":[["Sableng",4500],["Asem manis",4500],["Lada hitam",7500],["Keju",7500]],"Lainnya":[["Original Burger",12000],["Blackburger",12000],["Cheese Blackburger",15000],["Potato Stick",8000],["Hot Sis",10000],["Super HotSis",16000],["Chick Soup",12500],["Spaghetti",12500]]},"Nasi Padang Belakang Alfamart":{"Nasi":[["Telor dadar",14000],["Telor dadar + perkedel",14000],["Ayam goreng dada",16000],["Ayam goreng paha atas",16000],["Ayam bakar paha atas",16000],["Rendang",18000]]},"Mie Ayam Jamur Masto":{"Mie":[["Mie ayam",15000],["Mie ayam jamur",16000],["Mie lebar ayam",15000],["Mie lebar ayam jamur",16000],["Kwetiau ayam",15000],["Kwetiau ayam jamur",16000],["Bihun ayam",15000],["Bihun ayam jamur",16000],["Mie spesial",24000],["Mie porsi jumbo",28000]],"Pangsit & bakso":[["Pangsit kuah (5 pcs)",13000],["Pangsit kuah (8 pcs)",17000],["Bakso kuah (6 pcs)",15000],["Pangsit bakso (mix)",20000]],"Topping":[["Extra pangsit (2 pcs)",3000],["Extra bakso (2 pcs)",5000],["Extra ayam/jamur",5000]],"Minuman":[["Es jeruk peras",7000],["Teh manis (panas/dingin)",4000],["Teh tawar (panas/dingin)",2000],["Teh botol",5000],["S-Tee",5000],["Mineral botol",4000],["Mineral gelas",1000]]},"Mie Ayam Pangeran Alpha Store":{"Mie":[["Mie ori",13000],["Mie yamin",13000],["Mie ijo",14000],["Mie lebar",14000],["Mie bakso",17000],["Mie pangsit",16000],["Mie ceker",16000],["Mie komplit",23000],["Pangsit kuah (4 pcs)",12000]],"Mie cabe ulek":[["Mie cabe ulek level 1",13000],["Mie cabe ulek level 2",15000],["Mie cabe ulek level 3",16000],["Mie cabe ulek level 4",17000],["Mie cabe ulek level 5",18000]],"Chili oil":[["Mie chili oil",16000],["Mie chili oil bakso",20000],["Mie chili oil pangsit",19000],["Mie chili oil ceker",19000],["Mie chili oil komplit",26000],["Pangsit chili oil (4 pcs)",16000]],"Topping":[["Pangsit rebus (1 pcs)",3000],["Bakso (2 pcs)",4000],["Ceker (1 pcs)",3000]],"Minuman":[["Es tawar",2000],["Teh tawar (panas/es)",2000],["Teh manis (panas/es)",5000],["Le Minerale es",6000],["Teh Pucuk",6000],["Nipis madu es",6000],["Kopi panas",5000],["Es kopi",7000],["Jeruk (hangat/es)",7000],["Susu panas",5000],["Es susu",6000],["Es Nutrisari",5000]]},"Mie Obama":{"Mie":[["Mie Obama",21000]]},"Bakso Rudal Tetelan":{"Bakso":[["Bakso rudal",16000],["Bakso urat",16000],["Bakso kecil",16000],["Bakso rudal + tetelan",23000],["Bakso urat + tetelan",23000],["Bakso rudal + tahu",20000],["Bakso urat + tahu",20000],["Bakso rudal + tahu + tetelan",27000],["Bakso spesial",35000]],"Mie ayam":[["Mie ayam biasa",12000],["Mie ayam bakso kecil",18000],["Mie ayam bakso rudal",22000],["Mie ayam bakso urat",22000],["Mie ayam + tetelan",18000],["Mie ayam bakso kecil + tetelan",24000],["Mie ayam bakso rudal + tetelan",28000],["Mie ayam bakso urat + tetelan",28000]],"Minuman":[["Jeruk (es/hangat)",8000],["Teh manis (es/hangat)",5000],["S-Tee",5000],["Air mineral",5000],["Teh tawar (es/hangat)",2000],["Es batu",1000],["Es teler / es buah",15000]]},"Ketoprak Jari2":{"Ketoprak":[["Ketoprak",15000],["Ketoprak + telor dadar",18000]]},"Gado2 Mamang Resing":{"Gado2":[["Gado2",18000]]},"Tianlala":{"Es krim":[["Ice Cream cone",8000],["Yogurt Ice Cream",8000],["Strawberry Sundae",15000],["Mango Sundae",16000],["Chocolate Oreo Sundae",16000],["Brown Sugar Boba Sundae",16000]],"Fruit tea":[["Ice Fresh Lemonade",10000],["Peach Oolong Tea",10000],["Jasmine Green Tea",10000],["Ice Lemon Tea",12000],["Milky Mango",15000],["Tropical Passion Fruit Tea",16000],["Mango Passion Fruit Tea",16000],["Peach Crystal Tea",18000],["Watermelon Explosion",18000],["Fresh Fruit Tea Bucket",26000]],"Milk tea":[["Blooming Jasmine Milk Tea",20000],["Peach Oolong Milk Tea",20000],["Signature Earl Grey Milk Tea",20000],["Floral Earl Grey Milk Tea",22000],["Da Hong Pao Milk Tea",22000],["Brown Sugar Boba Milk Tea M",19000],["Brown Sugar Boba Milk Tea L",22000],["Chocolate Oreo Milk Tea M",19000],["Chocolate Oreo Milk Tea L",22000],["Happy Family Bucket",26000]],"Teapresso":[["Blooming Jasmine Teapresso",22000],["Peach Oolong Teapresso",22000],["Earl Grey Teapresso",22000],["Da Hong Pao Teapresso",22000]],"Kopi":[["Iced Americano",15000],["Iced Mocha Float",18000]],"Shaker":[["Shake-a-Mango Tea",22000],["Mango Pudding Smoothies",22000]],"Topping":[["Tambah topping",2000]]},"Mixue":{"Es krim":[["Ice Cream cone",8000],["Boba Sundae",16000],["Yellow Peach Sundae",16000],["Pink Peach Sundae",16000],["Kiwi Sundae",16000],["O-Choco Lucky Sundae",16000],["Strawberry Lucky Sundae",16000],["Mango Sundae",16000],["Blueberry Sundae",16000]],"Fruit tea":[["Fresh Squeezed Lemonade",10000],["Lemon Black Tea",12000],["Lemon Jasmine Tea",12000],["Blueberry Jasmine Tea",15000],["Strawberry Peach Jasmine Tea",16000],["Vitamin C Kiwi Tea",16000],["Peach Black Tea",16000],["Peach Jasmine Tea",16000],["Creamy Blueberry",16000],["Strawberry Crystal Ball Tea",18000],["Creamy Mango Boba",19000]],"Milk tea":[["Jasmine Milk Tea",12000],["Jasmine O-Choco Milk Tea",16000],["Milky Fruity Berry",16000],["Milky Fruity Kiwi",16000],["Brown Sugar Boba Milk Tea",19000],["Toffee Hazelnut Milk Tea",19000],["O-Choco Milk Tea",20000],["Twin Topping Milk Tea M",19000],["Twin Topping Milk Tea L",22000],["Classic Milk Tea M",19000],["Classic Milk Tea L",22000],["Super Triple Milk Tea",22000]],"Kopi":[["Latte",15000],["Brown Sugar Latte",17000],["Ice Cream Latte",17000],["Black Tea Latte",17000],["Ice Cream Mocha",19000],["Ice Cream Toffee Hazelnut Latte",19000]],"Topping":[["Tambah topping",2000]]},"Nescafe":{"Kopi":[["Single shot",5000],["Double shot",7000],["Triple shot",9000],["Latte",10000],["Coconut latte",12000],["Neslo",13000],["Kitkat",13000]],"Non kopi":[["Lemon tea",5000],["Blackcurrant",5000],["Matcha latte",13000]]},"Es Teh Cina":{"Teh":[["Hy Tea",5000],["Hy Green Tea (teh ijo)",5000],["Hy Green Tea Jeruk",8000],["Green Tea Susu",8000],["Es Teh Tarik",8000],["Es Matcha Latte",8000],["Thai Tea",8000],["Es Milo Green Tea",10000],["Es Bunga Telang",5000]],"Jeruk, lemon, sonkit":[["Es Jeruk Besar",10000],["Es Sonkit Kiamboy",12000],["Es Sonkit Kecil",7000],["Es Sonkit Besar Original",10000],["Es Lemon Tea Besar",12000],["Es Lemon Murni Besar",12000],["Es Jeruk Nipis Kecil",7000],["Es Jeruk Nipis Besar",12000],["Es Nutrisari Sweet Mango",5000]],"Tebu":[["Es Tebu Jumbo",15000],["Es Tebu Jumbo Nipis",17000],["Es Tebu Besar",10000],["Es Tebu Besar Nipis",12000],["Es Tebu Kecil",7000],["Tebu Tanpa Es",12000]],"Kopi, coklat, susu":[["Susu Soda Gembira",6000],["Es Susu Soda",12000],["Es Coffee Original Nescafe",5000],["Es Coffee Susu Nescafe",8000],["Es Good Day Freeze",8000],["Es Good Day Cappuccino",8000],["Es Coklat Besar",10000],["Es Coklat Kecil",6000],["Es Milo",7000],["Pop Ice",5000],["Extrajoss Susu",7000],["Beng Beng",7000],["Kukubima Susu",7000]]},"Es Teh non Cina":{"Menu":[["Es Teh",5000]]}},"P":{"Geprek Jo":[["Cara sambel",["Dipisah","Dicampur"]]],"Geprek Sopmod (Tanah Apit)":[["Cara sambel",["Dipisah","Dicampur"]]],"Geprek Clee":[["Cara sambel",["Dipisah","Dicampur"]]],"Geprek Bunkan":[["Jenis sambel",["Bawang","Tomat","Teri","Ijo"]],["Cara sambel",["Dipisah","Dicampur"]]],"Ayam Baput Clee THB":[["Saos",["Lava","Bangkok","Sambel bawang","Chili oil"]]],"Tianlala":[["Gula",["100%","70%","50%"]],["Es",["Normal","Less ice"]]],"Mixue":[["Gula",["100%","70%","50%","30%","0%"]],["Es",["Normal","Less ice"]]],"Ketoprak Jari2":[["Pedas",["Pedas","Gak pedas"]]]}};
+const LAIN = 'Lain-lain', HITAM = '#2B1B0B', OREN = '#FF9C3E', PUTIH = '#FFFDF5';
+const WARNA = { Andi: '#FFFDF5', Budi: '#FFC85A', Citra: '#FFA66B', Dewi: '#FFE07F', Eka: '#FFB9A0' };
+const wajah = p => ({ huruf: p.nama[0], warna: WARNA[p.nama.split(' ')[0]] });
+const rp = n => 'Rp' + String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+const semua = t => Object.values(D.K[t] || {}).flat();
+const harga = (t, n) => (semua(t).find(x => x[0] === n) || [0, 0])[1];
+const jumlah = o => Object.entries(o.qty).reduce((a, [n, q]) => a + q * harga(o.tempat, n), 0);
+const teks = o => [...Object.entries(o.qty).map(([n, q]) => (q > 1 ? q + 'x ' : '') + n), o.detail].filter(Boolean).join(', ');
+const TEMAN = [
+  { nama: 'Budi', tempat: 'Geprek Bunkan', qty: { 'Nasi Geprek Dada': 1, 'Es Teh Manis': 1 } },
+  { nama: 'Citra', tempat: 'Geprek Bunkan', qty: { 'Nasi Uduk Serundeng': 1, 'Sate Kulit': 2 } },
+  { nama: 'Dewi', tempat: 'Nasi Padang Belakang Alfamart', qty: { 'Rendang': 1 } },
+  { nama: 'Eka', tempat: 'Es Teh Cina', qty: { 'Hy Green Tea Jeruk': 1 } },
+];
+const UTANG = [
+  { ke: 'Citra', bank: 'BCA', nama: 'Citra Contoh', nomor: '0000 1234 5678', isi: [['Nasi Geprek Dada', 'Jumat, 18 Des', 16000], ['Mie ayam jamur', 'Senin, 21 Des', 16000]] },
+  { ke: 'Eka', bank: 'DANA', nama: 'Eka Contoh', nomor: '0000 8765 4321', isi: [['Bakso urat', 'Selasa, 22 Des', 16000]] },
+];
+const OBROLAN = ['Hujan atau cerah, tetap kuantar.', 'Mangkuknya nanti kuambil lagi.', 'Jangan lama. Keburu dingin.', 'Kerupuk. Jangan lupa.', 'Di atap gedung pun kuantar.', 'Aku nggak buru-buru. Cuma cepat.', 'Siapa yang nitip, jangan lupa bayar.', 'Nambah nasi? Kucatat.'];
+class Component extends DCLogic {
+  state = { layar: 'tempat', tempat: null, kat: null, qty: {}, pilih: {}, detail: '', catatan: '', order: null, kata: -1, yakin: false, salin: null };
+  buka(tempat, isi = {}) {
+    const s = semua(tempat);
+    this.pindah({ layar: 'menu', tempat, kat: null, qty: s.length === 1 ? { [s[0][0]]: 1 } : {}, pilih: {}, detail: '', catatan: '', ...isi });
+  }
+  atur(n, d) {
+    const qty = { ...this.state.qty }, q = Math.min(20, (qty[n] || 0) + d);
+    if (q > 0) qty[n] = q; else delete qty[n];
+    this.setState({ qty, kata: -1 });
+  }
+  // Pindah layar karena diklik: mulai dari atas isinya. Waktu halaman baru dibuka tidak ikut digulir.
+  pindah(isi) { this.gulir = true; this.setState({ kata: -1, ...isi }); }
+  componentDidUpdate() { if (this.gulir) { this.gulir = false; this.el?.scrollIntoView({ block: 'start' }); } }
+  renderVals() {
+    const s = this.state, hujan = (this.props.cuaca ?? 'Cerah') === 'Hujan', o = s.order;
+    const daftar = [...(o ? [{ ...o, nama: 'Andi (kamu)', aku: true }] : []), ...TEMAN];
+    const di = t => daftar.filter(p => p.tempat === t), nama = [...Object.keys(D.K), LAIN];
+    const rame = nama.filter(t => di(t).length).sort((a, b) => di(b).length - di(a).length);
+    const kini = { tempat: s.tempat, qty: s.qty, detail: s.detail.trim() }, n = Object.values(s.qty).reduce((a, b) => a + b, 0), total = jumlah(kini);
+    const kat = Object.entries(D.K[s.tempat] || {}), bebas = s.tempat === LAIN;
+    const warna = on => ({ on, bg: on ? OREN : '#FFE9AE', fg: HITAM });
+    const nitip = s.layar !== 'tagihan';
+    const bicara = s.kata >= 0 ? OBROLAN[s.kata] : s.layar === 'tagihan' ? 'Utang itu dibayar. Bukan diingat.' : s.layar === 'nota' ? 'Dicatat. Tunggu saja di mejamu.'
+      : s.layar === 'menu' ? (n > 2 ? 'Banyak juga. Kuat bawanya.' : n ? 'Hm. Pilihan bagus.' : bebas ? 'Tulis saja. Kucarikan.' : s.tempat + '. Mau yang mana?')
+      : o ? 'Mau ganti? Belum terlambat.' : hujan ? 'Hujan. Tetap kuantar. Mau apa?' : 'Sudah ' + TEMAN.length + ' orang nitip. Kamu mau apa?';
+    return {
+      langit: hujan ? 'linear-gradient(110deg, #C9D3D3, #A5B7BF)' : 'linear-gradient(108deg, #FFDC66, #FFC94A 45%, #FFA936)', cuaca: hujan ? 'Hujan' : 'Cerah', cerah: !hujan, hujan, ucapan: bicara,
+      utama: el => { this.el = el; },
+      ngobrol: () => this.setState({ kata: (s.kata + 1 + Math.floor(Math.random() * (OBROLAN.length - 1))) % OBROLAN.length }),
+      diTempat: s.layar === 'tempat', diMenu: s.layar === 'menu', diNota: s.layar === 'nota', diTagihan: !nitip, tabNitip: nitip,
+      
+      keNitip: () => this.pindah({ layar: o ? 'nota' : 'tempat' }), keTagihan: () => this.pindah({ layar: 'tagihan' }),
+      rame: rame.map((t, i) => ({ nama: t, lebar: i ? 'auto' : '1 / -1', tinggi: i ? '128px' : '148px', huruf: i ? '25px' : 'clamp(32px, 3.4vw, 44px)', latar: i ? 'linear-gradient(110deg, #FFD35A, #FFE28A)' : 'linear-gradient(105deg, #FF9330, #FFC24A 75%)', wajah: di(t).map(wajah), n: di(t).length, siapa: di(t).map(p => p.nama).join(', '), buka: () => this.buka(t) })),
+      sepi: nama.filter(t => !di(t).length).map(t => { const h = semua(t).map(x => x[1]); return { nama: t, ket: !h.length ? 'Ketik sendiri' : h.length === 1 ? rp(h[0]) : h.length + ' menu, ' + rp(Math.min(...h)) + (Math.min(...h) < Math.max(...h) ? ' sampai ' + rp(Math.max(...h)) : ''), buka: () => this.buka(t) }; }),
+      judul: { tempat: 'Mau makan apa?', menu: s.tempat, nota: 'Titipanmu hari ini', tagihan: 'Tagihanmu' }[s.layar],
+      ganti: () => this.pindah({ layar: 'tempat' }), bebas, adaKategori: kat.length > 1,
+      kategori: ['Semua', ...kat.map(x => x[0])].map(k => ({ nama: k, ...warna((s.kat || 'Semua') === k), pilih: () => this.setState({ kat: k === 'Semua' ? null : k }) })),
+      grup: kat.filter(([k]) => !s.kat || k === s.kat).map(([k, isi]) => ({ nama: k, isi: isi.map(([m, h]) => {
+        const q = s.qty[m] || 0;
+        return { nama: m, harga: h ? rp(h) : 'gratis', n: q, ada: q > 0, bg: q ? '#FFD35A' : 'transparent', fg: HITAM, rp: HITAM, label: 'Tambah ' + m, labelKurang: 'Kurangi ' + m, tambah: () => this.atur(m, 1), kurang: () => this.atur(m, -1) };
+      }) })),
+      opsi: (D.P[s.tempat] || []).map(([k, isi]) => ({ nama: k, isi: isi.map(x => ({ nama: x, ...warna(s.pilih[k] === x), pilih: () => this.setState({ pilih: { ...s.pilih, [k]: s.pilih[k] === x ? null : x } }) })) })),
+      detail: s.detail, isiDetail: e => this.setState({ detail: e.target.value }), catatan: s.catatan, isiCatatan: e => this.setState({ catatan: e.target.value }),
+      total: total ? '±' + rp(total) : bebas ? 'Harga menyusul' : 'Rp0', ringkas: n ? n + ' item' : bebas ? 'Tulis dulu mau nitip apa' : 'Belum ada yang dipilih',
+      simpan: () => {
+        if (!n && !kini.detail) return;
+        this.pindah({ layar: 'nota', yakin: false, order: { ...kini, pilih: s.pilih, ketik: s.catatan.trim(), catatan: [...Object.entries(s.pilih).filter(x => x[1]).map(x => x.join(': ')), s.catatan.trim()].filter(Boolean).join('; ') } });
+      },
+      nota: o ? { tempat: o.tempat, catatan: o.catatan, total: jumlah(o) ? rp(jumlah(o)) : 'Menyusul', isi: [...Object.entries(o.qty).map(([m, q]) => ({ nama: q + 'x ' + m, harga: rp(q * harga(o.tempat, m)) })), ...(o.detail ? [{ nama: o.detail, harga: 'menyusul' }] : [])] } : { isi: [] },
+      ubah: () => this.buka(o.tempat, { qty: o.qty, pilih: o.pilih, detail: o.detail, catatan: o.ketik }),
+      batal: () => this.setState(s.yakin ? { order: null, layar: 'tempat', yakin: false, kata: -1 } : { yakin: true }), batalTeks: s.yakin ? 'Yakin batalkan?' : 'Batalkan',
+      utang: UTANG.map(u => ({ ...u, ...wajah({ nama: u.ke }), total: rp(u.isi.reduce((a, x) => a + x[2], 0)), isi: u.isi.map((x, i) => ({ isi: x[0], tgl: x[1], harga: rp(x[2]), garis: i ? '1px solid #FFE3A3' : '0' })), salinTeks: s.salin === u.ke ? 'Disalin' : 'Salin',
+        salin: () => navigator.clipboard?.writeText(u.nomor.replace(/ /g, '')).then(() => this.setState({ salin: u.ke }), () => {}) })),
+      jumlah: daftar.length + ' orang',
+      orang: daftar.map(p => ({ nama: p.nama, tempat: p.tempat, isi: teks(p), harga: jumlah(p) ? rp(jumlah(p)) : 'menyusul', bisa: !p.aku && !o, label: 'Pesan sama seperti ' + p.nama, ...wajah(p), bg: p.aku ? '#FFD35A' : 'transparent', fg: HITAM, tempatFg: p.aku ? HITAM : '#A84300', samain: () => this.buka(p.tempat, { qty: { ...p.qty } }) })),
+    };
+  }
+}
+
+halaman = new Component({ cuaca: new URLSearchParams(location.search).get('cuaca') || 'Cerah' });
+gambarUlang();
+</script>
+</body>
+</html>
