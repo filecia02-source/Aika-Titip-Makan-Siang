@@ -15,6 +15,7 @@ from titipan import (IKON, Form, Gaya, admin, aman, balas, isi_pesanan, pecah, p
 log = logging.getLogger("nitip")
 MAKS_FILE = 10 * 1024 * 1024
 MAKS_QRIS = 3 * 1024 * 1024
+MAKS_BAYAR = 10  # orang yang dapat tombol bayar di satu pesan; masing-masing dua tombol, batas Discord 25
 QRIS_PER_PESAN = 3  # 3 x 3 MB, masih di bawah batas 10 MB per pesan
 DIAM = discord.AllowedMentions.none()
 
@@ -287,48 +288,65 @@ async def aksi_kirim(i: discord.Interaction, isi: str):
 
 # ================= lihat utang =================
 
-def isi_utang(bot, uid: int, pembeli: int | None = None) -> tuple[str, discord.ui.View | None, list[discord.File]] | None:
-    """Tagihan uid yang belum lunas, dikelompokkan per orang yang harus dibayar, plus gambar QRIS mereka."""
+def isi_utang(bot, uid: int, pembeli: int | None = None) -> tuple[discord.Embed, discord.ui.View | None, list[discord.File]] | None:
+    """Tagihan uid yang belum lunas, dikelompokkan per orang yang harus dibayar, plus tombol bayar dan QRIS mereka."""
     semua = [p for p in bot.db.utang(uid) if pembeli in (None, p["pembeli_id"])]
     if not semua:
         return None
-    baris, bayar = [], []
+    baris, bayar, bayar_ke, total, beberapa_hari = [], [], [], 0, False
     for pid in dict.fromkeys(p["pembeli_id"] for p in semua):
         grup = [p for p in semua if p["pembeli_id"] == pid]
         belum = [p for p in grup if p["status"] == "belum"]
-        baris.append(f"\n**Ke <@{pid}>** · {teks_rekening(bot.db.orang(pid), '**QRIS** di bawah')}")
-        baris += [f"{IKON[p['status']]} {tanggal_cantik(p['tgl'])}: {rupiah(p['harga'])}"
+        baris.append(f"👤 **Ke <@{pid}>**")
+        baris += [f"{IKON[p['status']]} {tanggal_cantik(p['tgl'])} · {aman(rapi(isi_pesanan(p), 90))} — **{rupiah(p['harga'])}**"
                   + (" _(menunggu konfirmasi)_" if p["status"] == "menunggu" else "") for p in grup]
         if belum:
-            total = sum(p["harga"] for p in belum)
-            baris.append(f"Belum dibayar: **{rupiah(total)}**")
-            nama = (bot.db.orang(pid) or {}).get("nama", "pembeli")
-            bayar.append((tombol(f"Transfer ke {nama[:30]} ({rupiah(total)})", "📸", f"transfer:{pid}", Gaya.success),
-                          tombol(f"Tunai ke {nama[:30]}", "💵", f"tunai:{pid}")))
-    bayar_ke = list(dict.fromkeys(p["pembeli_id"] for p in semua if p["status"] == "belum"))
+            orang, jumlah = bot.db.orang(pid) or {}, sum(p["harga"] for p in belum)
+            baris += [f"🏦 {teks_rekening(orang, '**QRIS** di bawah')}", f"💰 Subtotal: **{rupiah(jumlah)}**"]
+            nama = orang.get("nama", "pembeli")[:30]
+            bayar.append((tombol(f"Transfer ke {nama} ({rupiah(jumlah)})", "📸", f"transfer:{pid}", Gaya.success),
+                          tombol(f"Tunai ke {nama}", "💵", f"tunai:{pid}")))
+            bayar_ke.append(pid)
+            total, beberapa_hari = total + jumlah, beberapa_hari or len(belum) > 1
+        baris.append("")
+    akhir = [f"**Total yang belum dibayar: {rupiah(total)}**"] if bayar else []
+    if beberapa_hari:
+        akhir.append("_Beberapa hari ke orang yang sama? Transfer sekali saja, lalu pilih tagihannya di popup._")
+    if len(bayar) > MAKS_BAYAR:
+        akhir.append(f"_Tombolnya hanya untuk {MAKS_BAYAR} orang pertama. Sisanya muncul setelah ini dibayar._")
     if sum(1 for u in bayar_ke if (bot.db.orang(u) or {}).get("qris")) > QRIS_PER_PESAN:
-        baris.append(f"_Hanya {QRIS_PER_PESAN} QRIS pertama yang tampil. Sisanya ada di DM tagihan masing-masing._")
-    if bayar:
-        baris.append("\nSudah transfer? Klik tombolnya, lalu upload **screenshot buktinya**.")
+        akhir.append(f"_Hanya {QRIS_PER_PESAN} QRIS pertama yang tampil. Sisanya ada di DM tagihan masing-masing._")
     if len(bayar) <= 4:  # satu baris per orang; baris kelima untuk link web
         for n, sepasang in enumerate(bayar):
             for t in sepasang:
                 t.row = n
-    return potong(baris, 1700).strip(), wadah(*(t for x in bayar[:10] for t in x)) if bayar else None, berkas_qris(bot, bayar_ke)
+    e = discord.Embed(title="💳 Tagihan makan siangmu", color=discord.Color.orange(),
+                      description="\n".join([potong(baris, 3300).strip(), "", *akhir]).strip())
+    return e, wadah(*(t for x in bayar[:MAKS_BAYAR] for t in x)) if bayar else None, berkas_qris(bot, bayar_ke)
 
 
-async def aksi_utang(i: discord.Interaction, _=None):
-    """Tombol Bayar / Tagihanku dan perintah /utang."""
+async def aksi_bayar_semua(i: discord.Interaction, dengan_piutang: bool = False):
+    """Perintah /bayar: semua tagihan yang belum lunas, dengan tombol bayar per orang."""
     bot = i.client
     await i.response.defer(ephemeral=True, thinking=True)  # mengunggah QRIS bisa lebih dari 3 detik
-    teks, view, gambar = isi_utang(bot, i.user.id) or ("Kamu tidak punya tagihan 🎉", None, [])
-    piutang = bot.db.piutang(i.user.id)
+    embed, view, gambar = isi_utang(bot, i.user.id) or (None, None, [])
+    teks = "" if embed else "Kamu tidak punya tagihan 🎉"
+    piutang = bot.db.piutang(i.user.id) if dengan_piutang else []
     if piutang:
-        teks += "\n\n**Yang belum bayar ke kamu:**\n" + potong(per_orang(piutang), 200 if len(teks) > 1500 else 600)
+        judul, isi = "Yang belum bayar ke kamu", potong(per_orang(piutang), 900)
+        if embed:
+            embed.add_field(name=judul, value=isi, inline=False)
+        else:
+            teks += f"\n\n**{judul}:**\n{isi}"
     link = bot.link_web(i.user.id, bot.hari_ini())
     if link:
         view = wadah(*(view.children if view else ()), discord.ui.Button(label="Lihat di web", emoji="🌐", url=link, row=4))
-    await balas(i, teks, view, gambar)
+    await balas(i, teks, view, gambar, embed)
+
+
+async def aksi_utang(i: discord.Interaction, _=None):
+    """Tombol Tagihanku / Lihat QRIS dan perintah /utang: seperti /bayar, plus siapa yang belum bayar ke kamu."""
+    await aksi_bayar_semua(i, dengan_piutang=True)
 
 
 def per_orang(daftar: list[dict]) -> list[str]:
@@ -582,9 +600,9 @@ async def aksi_lunasi2(i: discord.Interaction, tgl: str):
 async def ingatkan(bot, uid: int, pembeli: int | None = None) -> bool:
     if not any(p["status"] == "belum" and pembeli in (None, p["pembeli_id"]) for p in bot.db.utang(uid)):
         return False
-    teks, view, gambar = isi_utang(bot, uid, pembeli)
-    return await bot.kirim_dm(uid, content=f"👋 Pengingat, tagihan makan siangmu belum lunas:\n{teks}", view=view,
-                              files=gambar) is not None
+    embed, view, gambar = isi_utang(bot, uid, pembeli)
+    return await bot.kirim_dm(uid, content="👋 Halo! Masih ada tagihan makan siang yang belum kamu bayar.", embed=embed,
+                              view=view, files=gambar) is not None
 
 
 async def aksi_ingatkan(i: discord.Interaction):

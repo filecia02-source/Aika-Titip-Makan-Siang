@@ -84,9 +84,10 @@ def bagi(baris: list[str], maks: int = 3800) -> list[str]:
     return hasil
 
 
-async def balas(i: discord.Interaction, teks: str, view: discord.ui.View | None = None, files: list | None = None):
+async def balas(i: discord.Interaction, teks: str, view: discord.ui.View | None = None, files: list | None = None,
+                embed: discord.Embed | None = None):
     """Jawab yang hanya terlihat oleh yang klik, baik interaksinya sudah dijawab atau belum."""
-    tambahan = {k: v for k, v in (("view", view), ("files", files)) if v}
+    tambahan = {k: v for k, v in (("view", view), ("files", files), ("embed", embed)) if v}
     if i.response.is_done():
         await i.followup.send(teks[:2000], ephemeral=True, **tambahan)
     else:
@@ -323,7 +324,7 @@ def isi_panel(bot) -> dict:
             f"• **Nitip**: pilih menu dan tulis pesananmu. Buka tiap hari{' kerja' if a.libur_weekend else ''} "
             f"jam {a.jam_buka:%H:%M} sampai {a.jam_tutup:%H:%M}.\n"
             "• **Aku yang beli**: pilih titipan yang mau kamu beliin.\n"
-            "• **Tagihanku**: lihat dan bayar tagihanmu, atau cek siapa yang belum bayar ke kamu.\n"
+            "• **Tagihanku**: lihat dan bayar tagihanmu, atau cek siapa yang belum bayar ke kamu. Bisa juga lewat `/bayar`.\n"
             "• **Siapa belum bayar**: daftar semua yang belum lunas.\n"
             "• **Rekeningku**: isi sekali, dipakai di semua tagihan. QRIS dipasang lewat `/qris`.")
     return {"content": teks, "view": wadah(

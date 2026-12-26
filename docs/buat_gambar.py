@@ -178,7 +178,8 @@ def form(f, *nilai, buka=0) -> str:
             h += '<div class="kolom kosong">📎 Pilih gambar dari galeri</div>'
             continue
         if k["type"] == 3:
-            h += daftar_pilihan({**k, "placeholder": next((o["label"] for o in k["options"] if o["value"] == v), k["placeholder"])}, buka, (v,))
+            h += daftar_pilihan({**k, "placeholder": next((o["label"] for o in k["options"] if o["value"] == v), k["placeholder"])}, buka,
+                                tuple(v) if isinstance(v, list) else (v,))
             continue
         h += (
               f'<div class="kolom{" besar" if k["style"] == 2 else ""}{"" if v else " kosong"}">{html.escape(v or k.get("placeholder") or "")}</div>')
@@ -257,6 +258,33 @@ def gabung(i: Interaksi) -> dict:
     return {k: v for j in i.jawaban for k, v in j.items()}
 
 
+async def adegan_bayar() -> str:
+    """Dewi punya tagihan dari tiga hari ke dua orang."""
+    d, hari = Contoh(channel_nitip=CHANNEL[1], channel_rekap=CHANNEL[1], channel_tagihan="invoice", ping_here=False), []
+    d.umum.name = CHANNEL[1]
+    try:
+        for uid, bank, nomor in ((3, "BCA", "0000 1234 5678"), (6, "DANA", "0000 8765 4321")):
+            d.db.catat_nama(uid, ORANG[uid])
+            d.db.simpan_rekening(uid, bank, nomor, f"{ORANG[uid]} Contoh")
+        for tgl, pembeli, menu, detail, harga in ((21, 3, "Soto", "Soto ayam, nasi setengah", "18k"), (22, 6, "Bakso", "Bakso urat", "20k"),
+                                                  (23, 3, "Warteg", "Telur balado, tempe orek", "13k")):
+            d.jam(9, 0, tgl)
+            await d.detak()
+            hari.append(d.bot.hari_ini())
+            await d.nitip(4, menu, detail)
+            await d.klik(pembeli, f"ambil:{hari[-1]}", "*")
+            d.jam(11, 40)
+            await d.detak()
+            await d.isi(pembeli, (await d.klik(pembeli, f"harga:{hari[-1]}")).form, f"1. x = {harga}")
+            await d.klik(pembeli, f"kirim:{hari[-1]}")
+        bayar = await d.ketik(4, "bayar")
+        popup = (await d.klik(4, "transfer:3")).form
+        return kanal("titip-makan", perintah(4, "/bayar"), pesan(gabung(bayar), "13.00", pribadi=True), lebar=520) \
+            + layar("Klik Transfer ke Citra", form(popup, [hari[0], hari[2]], buka=2), lebar=380)
+    finally:
+        d.bubar()
+
+
 async def adegan_discord() -> dict[str, str]:
     g: dict[str, str] = {}
     d = Contoh(channel_nitip="titip-makan", channel_rekap="rekap-titipan", channel_tagihan="invoice", ping_here=False, mode_tes=True,
@@ -329,7 +357,6 @@ async def adegan_discord() -> dict[str, str]:
         minta = d.dm(3).akhir
         invoice_awal = next(p for p in d.invoice.pesan.values() if "Citra" in p.isi["embed"].title)
         awal = dict(invoice_awal.isi)
-        utang = await d.ketik(4, "utang")
         belum = await d.klik(9, "belum")
         i = await d.klik(3, tombol_di(minta)["Terima"], di_dm=True)
         g["08-bukti-dan-konfirmasi"] = dm(1, pesan(tagih, "12.41"), pesan(gabung(terus), "12.50", pribadi=True), pesan(d.dm(1).akhir, "12.52"), lebar=460) \
@@ -337,8 +364,7 @@ async def adegan_discord() -> dict[str, str]:
             + dm(3, pesan({**minta, "files": None}, "12.50", bukti="Rp20.000"), pesan({**gabung(i), "files": None}, "12.52", bukti="Rp20.000"), lebar=460)
         await d.klik(3, f"lunasi2:{HARI}", ["4"])
         g["07-invoice"] = kanal("invoice", pesan(awal, "12.41"), lebar=540) + kanal("invoice", pesan(invoice_awal.isi, "12.41"), lebar=540)
-        g["10-tagihanku"] = kanal("titip-makan", perintah(4, "/utang"), pesan(gabung(utang), "13.00", pribadi=True), lebar=520) \
-            + kanal("titip-makan", pesan(gabung(belum), "13.00", pribadi=True), lebar=440)
+        g["10-tagihanku"] = await adegan_bayar() + kanal("titip-makan", pesan(gabung(belum), "13.00", pribadi=True), lebar=360)
 
         d.jam(16, 0, 25)
         await d.detak()

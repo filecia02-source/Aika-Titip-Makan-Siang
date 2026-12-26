@@ -85,7 +85,7 @@ Semua invoice masuk ke satu channel. Kiri: masih ada yang belum bayar. Kanan: lu
 
 ### 8. Bukti transfer sampai lunas
 
-Klik **Sudah transfer** di DM tagihan atau di channel invoice, lalu upload screenshotnya. Bot meneruskannya ke pembeli yang bersangkutan, dan statusnya jadi lunas setelah pembeli klik **Terima**. Utang ke beberapa orang dibayar satu per satu, lewat tagihannya masing-masing atau `/utang`.
+Klik **Sudah transfer** di DM tagihan atau di channel invoice, lalu upload screenshotnya. Bot meneruskannya ke pembeli yang bersangkutan, dan statusnya jadi lunas setelah pembeli klik **Terima**. Utang ke beberapa orang dibayar satu per satu, lewat tagihannya masing-masing atau `/bayar`.
 
 ![Bukti transfer sampai lunas](docs/gambar/08-bukti-dan-konfirmasi.png)
 
@@ -95,9 +95,11 @@ Cukup diisi sekali, lalu ikut di semua tagihan.
 
 ![Rekening dan QRIS](docs/gambar/09-rekening-qris.png)
 
-### 10. Tagihanku dan siapa yang belum bayar
+### 10. Bayar semua tagihan dan siapa yang belum bayar
 
-![Tagihanku dan siapa yang belum bayar](docs/gambar/10-tagihanku.png)
+Ketik `/bayar` atau klik **Tagihanku**. Tagihan beberapa hari ke orang yang sama bisa dibayar dengan satu bukti transfer.
+
+![Bayar semua tagihan dan siapa yang belum bayar](docs/gambar/10-tagihanku.png)
 
 ### 11. Pengingat Jumat dan rekap bulanan
 
@@ -151,7 +153,8 @@ Status: ⏳ belum bayar · 🔎 menunggu konfirmasi · ✅ lunas
 | Perintah | Fungsi |
 |---|---|
 | `/rekap [tanggal]` | Titipan satu hari |
-| `/utang` | Tagihanmu, dan siapa yang belum bayar ke kamu |
+| `/bayar` | Semua tagihanmu yang belum dibayar, dengan tombol bayar per orang. Beberapa hari ke orang yang sama bisa dibayar sekaligus |
+| `/utang` | Seperti `/bayar`, plus siapa yang belum bayar ke kamu |
 | `/rekening` | Isi, ganti, atau hapus rekening |
 | `/qris [gambar]` | Pasang, lihat, atau hapus QRIS. Gambarnya ikut di tagihan |
 | `/ingatkan` | DM semua yang belum bayar ke kamu (sekali sehari) |

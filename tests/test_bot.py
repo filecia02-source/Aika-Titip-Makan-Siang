@@ -17,6 +17,7 @@ from aiohttp import ClientSession, web as aioweb
 
 import impor_menu
 import jadwal
+import tagihan
 import web
 from database import Database
 from harga import baca_daftar, baca_harga
@@ -351,7 +352,6 @@ class TesTagihan(Kasus):
         await d.kirim_bukti(1)
         await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
         self.assertEqual(d.status(t)[1], "lunas")
-        import tagihan
         lunas = tagihan.isi_dm(d.bot, d.db.pesanan(t, 1))["content"]
         self.assertIn("sudah lunas", lunas)
         self.assertNotIn("Bayar ke", lunas)
@@ -523,7 +523,7 @@ class TesTagihan(Kasus):
         d = self.d
         await d.sampai_ditagih()
         i = await d.klik(1, "utang")
-        self.assertIn("Rp20.000", i.teks)
+        self.assertIn("Rp20.000", i.jawaban[-1]["embed"].description)
         self.assertIn("belum bayar ke kamu", (await d.klik(3, "utang")).teks)
         self.assertIn("<@2>: Rp15.000", (await d.klik(1, "belum")).teks)
 
@@ -541,6 +541,48 @@ class TesTagihan(Kasus):
         await d.isi(1, (await d.klik(1, t["Transfer ke Orang2 (Rp20.000)"])).form, [Gambar()])
         self.assertEqual((d.status(a)[1], d.status(b)[1], len(d.dm(3).pesan)), ("belum", "menunggu", n))
         self.assertIn("bukti transfer", d.dm(2).akhir["content"])
+
+    async def bayar(self, uid) -> dict:
+        i = Interaksi(self.d, uid)
+        await self.d.bot.tree.get_command("bayar").callback(i)
+        return i.jawaban[-1]
+
+    async def test_perintah_bayar(self):
+        d = self.d
+        self.assertIn("tidak punya tagihan", (await self.bayar(1))["content"])
+        hari = []
+        for tgl, pembeli in ((21, 3), (22, 3), (23, 2)):
+            d.jam(9, 0, tgl)
+            hari.append(await d.sampai_ditagih(pembeli=pembeli))
+        isi = await self.bayar(1)
+        teks = isi["embed"].description
+        for x in ("Ke <@3>", "Senin, 21 Des · Bakso: 1 porsi — **Rp20.000**", "Subtotal: **Rp40.000**", "Ke <@2>", "belum dibayar: Rp60.000"):
+            self.assertIn(x, teks)
+        # dua hari ke orang yang sama dibayar dengan satu bukti
+        f = (await d.klik(1, tombol_di(isi)["Transfer ke Orang3 (Rp40.000)"])).form
+        self.assertTrue(all(o.default for o in kolom_form(f)[0].options))
+        await d.isi(1, f, hari[:2], [Gambar()])
+        self.assertEqual([d.status(t)[1] for t in hari], ["menunggu", "menunggu", "belum"])
+        isi = await self.bayar(1)
+        self.assertIn("belum dibayar: Rp20.000", isi["embed"].description)
+        self.assertEqual(list(tombol_di(isi)), ["Transfer ke Orang2 (Rp20.000)", "Tunai ke Orang2"])
+        # yang ditagih ke orang lain hanya muncul di /utang
+        self.assertFalse((await self.bayar(3)).get("embed").fields)
+        self.assertIn("<@1>", (await d.klik(3, "utang")).jawaban[-1]["embed"].fields[0].value)
+
+    async def test_bayar_ke_banyak_orang_tetap_muat(self):
+        d = self.d
+        for n in range(24):
+            t, pembeli = f"2026-11-{n + 1:02}", 100 + n % 12
+            d.db.catat_nama(pembeli, f"{pembeli}" + "N" * 29)
+            d.db.simpan_rekening(pembeli, "B" * 30, "1" * 30, "P" * 60)
+            d.db.kon.execute("INSERT INTO hari(tgl, buka) VALUES(?, 0)", (t,))
+            d.db.kon.execute("INSERT INTO pesanan(tgl, user_id, menu, item, detail, resto, catatan, waktu, harga, pembeli_id, ditagih) "
+                             "VALUES(?, 1, 'Bakso', '[]', ?, '', '', '', 10000, ?, 1)", (t, "*" * 200, pembeli))
+        isi = await self.bayar(1)  # batas Discord diperiksa palsu.periksa
+        self.assertIn("Rp240.000", isi["embed"].description)
+        self.assertEqual(len(tombol_di(isi)), 20)
+        self.assertTrue(await tagihan.ingatkan(d.bot, 1))
 
     async def test_pembeli_tidak_bisa_diganti_setelah_ditagih(self):
         d = self.d
@@ -742,18 +784,16 @@ class TesBanyakPembeli(Kasus):
         d.jam(11, 40); await d.detak()
         await self.tagih(11, ["10k"] * 3); await self.tagih(12, ["10k"] * 4)
         self.assertEqual((d.status(t)[11], d.status(t)[12]), ("belum", "belum"))
-        self.assertIn("<@12>", (await d.klik(11, "utang")).teks)
+        self.assertIn("<@12>", (await d.klik(11, "utang")).jawaban[-1]["embed"].description)
 
 
 class TesQris(Kasus):
     async def pasang(self, uid, gambar=None):
-        import tagihan
         i = Interaksi(self.d, uid)
         await tagihan.atur_qris(i, gambar)
         return i
 
     async def test_qris_ikut_di_tagihan_utang_dan_pengingat(self):
-        import tagihan
         d = self.d
         i = await self.pasang(3, Gambar())
         self.assertIn("dipasang", i.teks)
@@ -805,7 +845,7 @@ class TesQris(Kasus):
             await d.sampai_ditagih(pembeli=pembeli, orang=(1,), harga={1: "10k"})
         i = await d.klik(1, "utang")
         self.assertEqual(len(i.jawaban[-1]["files"]), 3)
-        self.assertIn("3 QRIS pertama", i.teks)
+        self.assertIn("3 QRIS pertama", i.jawaban[-1]["embed"].description)
 
 
 class TesChannel(unittest.IsolatedAsyncioTestCase):
@@ -889,7 +929,6 @@ class TesJadwal(Kasus):
         self.assertIn("Terima", tombol_di(d.dm(3).akhir))
 
     async def test_ingatkan_sekali_sehari(self):
-        import tagihan
         d = self.d
         await d.sampai_ditagih()
         for harapan in ("dikirim ke 2", "sudah mengirim"):
@@ -968,7 +1007,7 @@ INSERT INTO pesanan(tgl,user_id,menu,item,waktu,harga) VALUES('2026-12-22',1,'Ba
 class TesPerintah(Kasus):
     async def test_semua_perintah_valid(self):
         perintah = {c.name: c.to_dict(self.d.bot.tree) for c in self.d.bot.tree.get_commands()}
-        self.assertEqual(set(perintah), {"nitip-buka", "nitip-tutup", "rekap", "utang", "rekening", "qris", "ingatkan", "libur"})
+        self.assertEqual(set(perintah), {"nitip-buka", "nitip-tutup", "rekap", "bayar", "utang", "rekening", "qris", "ingatkan", "libur"})
         self.assertTrue(all(len(c["description"]) <= 100 for c in perintah.values()))
         for nama in ("nitip-buka", "nitip-tutup", "libur"):
             self.assertTrue(perintah[nama]["default_member_permissions"], nama)

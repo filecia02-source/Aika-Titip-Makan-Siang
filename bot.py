@@ -237,6 +237,10 @@ def pasang_perintah(tree: app_commands.CommandTree, mode_tes: bool = False):
         for isi in potongan[:5] if len(potongan) > 1 or "lagi_" in titipan.potong(baris, 3000) else []:
             await i.followup.send(embed=discord.Embed(title="Daftar lengkap", description=isi), ephemeral=True)
 
+    @perintah("bayar", "Lihat semua tagihanmu yang belum dibayar, lalu bayar dari sini")
+    async def bayar(i: discord.Interaction):
+        await tagihan.aksi_bayar_semua(i)
+
     @perintah("utang", "Tagihan kamu, dan siapa yang belum bayar ke kamu")
     async def utang(i: discord.Interaction):
         await tagihan.aksi_utang(i)
