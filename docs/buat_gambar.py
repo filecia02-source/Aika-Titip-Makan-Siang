@@ -4,7 +4,7 @@ Membuat ulang semua gambar di docs/gambar (butuh Windows + Microsoft Edge):
     python docs/buat_gambar.py
 
 Isi pesannya diambil dari bot yang sebenarnya (lewat Discord tiruan di tests/), lalu digambar mirip Discord.
-Nama dan foto botnya asli (docs/mam.webp). Semua orang, rekening, dan QRIS di gambar adalah contoh.
+Nama, foto (docs/mam.webp), dan daftar menunya asli. Semua orang, rekening, dan QRIS di gambar adalah contoh.
 """
 
 import asyncio
@@ -28,6 +28,7 @@ import aiohttp  # noqa: E402
 import tagihan  # noqa: E402
 import titipan  # noqa: E402
 import web  # noqa: E402
+from pengaturan import baca_katalog, baca_menu, baca_pilihan  # noqa: E402
 from palsu import Dunia, Gambar, Interaksi, kolom_form, tombol_di  # noqa: E402
 
 HASIL = AKAR / "docs" / "gambar"
@@ -240,6 +241,10 @@ label{display:block;font-size:12.5px;font-weight:700;color:#b5bac1;margin:12px 0
 # ================= satu hari contoh =================
 
 class Contoh(Dunia):
+    def __init__(self, **atur):
+        super().__init__(**{"menu": baca_menu(AKAR / "menu.txt"), "katalog": baca_katalog(AKAR / "katalog.json"),
+                            "pilihan": baca_pilihan(AKAR / "pilihan.json"), **atur})
+
     def orang(self, uid):
         o = super().orang(uid)
         o.display_name = ORANG[uid]
@@ -276,9 +281,9 @@ async def adegan_bayar() -> dict[str, str]:
             d.db.catat_nama(uid, ORANG[uid])
             d.db.simpan_rekening(uid, bank, nomor, f"{ORANG[uid]} Contoh")
         for tgl, pembeli, titip, harga in (
-                (21, 3, [(4, "Soto", "Soto ayam, nasi setengah")], ["18k"]),
-                (22, 6, [(4, "Bakso", "Bakso urat"), (3, "Bakso", "Bakso telur, es teh")], ["20k", "24k"]),
-                (23, 3, [(4, "Warteg", "Telur balado, tempe orek")], ["13k"])):
+                (21, 3, [(4, "Mie Ayam Jamur Masto", "Mie ayam jamur")], ["16k"]),
+                (22, 6, [(4, "Bakso Rudal Tetelan", "Bakso urat"), (3, "Bakso Rudal Tetelan", "Bakso kecil, teh manis")], ["16k", "21k"]),
+                (23, 3, [(4, "Geprek Bunkan", "Nasi Geprek Dada")], ["16k"])):
             d.jam(9, 0, tgl)
             await d.detak()
             hari.append(d.bot.hari_ini())
@@ -310,8 +315,8 @@ async def adegan_admin() -> dict[str, str]:
         await d.detak()
         d.db.catat_nama(3, ORANG[3])
         d.db.simpan_rekening(3, "BCA", "0000 1234 5678", "Citra Contoh")
-        await d.nitip(1, "Bakso", "Bakso urat, es teh")
-        await d.nitip(4, "Warteg", "Nasi setengah, telur balado")
+        await d.nitip(1, "Bakso Rudal Tetelan", "Bakso urat, teh manis")
+        await d.nitip(4, "Geprek Bunkan", "Nasi Geprek Sayap")
         await d.klik(3, f"ambil:{HARI}", "*")
         d.jam(11, 10)
         i = await d.ketik(9, "nitip-tutup")
@@ -344,15 +349,15 @@ async def adegan_discord() -> dict[str, str]:
         await d.detak()
         d.jam(9, 20)
         f = (await d.klik(2, f"nitip:{HARI}")).form
-        isian = ("m:Bakso", "Bakso urat 1 porsi, es teh", "Bakso Pak Kumis", "pedas, tanpa seledri")
+        isian = ("m:Nasi Padang Belakang Alfamart", "Rendang", "", "kuah dipisah")
         jadi = await d.isi(2, f, *isian)
-        g["fitur-nitip"] = layar("1. Pilih menu", form(f, "m:Bakso", buka=7), lebar=440) \
+        g["fitur-nitip"] = layar("1. Pilih menu", form(f, isian[0], buka=7), lebar=440) \
             + layar("2. Isi pesanan, lalu Kirim", form(f, *isian), pesan(gabung(jadi), "09.20", pribadi=True), lebar=440)
 
-        d.pesan_web(1, "Warteg", {"Nasi putih": 1, "Ayam goreng": 1, "Tempe orek": 1})
-        d.pesan_web(4, "Warteg", {"Nasi setengah": 1, "Telur balado": 1, "Tempe orek": 1}, catatan="kuah dipisah")
-        d.pesan_web(3, "Warteg", {"Nasi putih": 1, "Rendang": 1})
-        await d.nitip(5, "Bakso", "Bakso kecil 1 porsi")
+        d.pesan_web(1, "Geprek Bunkan", {"Nasi Geprek Dada": 1, "Es Teh Manis": 1})
+        d.pesan_web(4, "Geprek Bunkan", {"Nasi Geprek Sayap": 1, "Tempe Goreng": 1}, catatan="sambel dipisah")
+        d.pesan_web(3, "Geprek Bunkan", {"Nasi Uduk Serundeng": 1, "Sate Kulit": 2})
+        await d.nitip(5, "Nasi Padang Belakang Alfamart", "Ayam bakar")
 
         rek = (await d.ketik(3, "rekening")).form
         nomor = ("BCA", "0000 1234 5678", "Citra Contoh")
@@ -363,8 +368,8 @@ async def adegan_discord() -> dict[str, str]:
         g["perintah-qris"] = kanal("titip-makan", perintah("/qris", gambar="qris-citra.png"), pesan(gabung(q), pribadi=True), lebar=520)
 
         tawar = await d.klik(3, f"beli:{HARI}")
-        ambil = await d.klik(3, f"ambil:{HARI}", ["m:Warteg"])
-        g["fitur-aku-yang-beli"] = layar("1. Pilih yang mau dibeliin", pesan(gabung(tawar), "09.30", pribadi=True, buka=5, pilih=("m:Warteg",)), lebar=460) \
+        ambil = await d.klik(3, f"ambil:{HARI}", ["m:Geprek Bunkan"])
+        g["fitur-aku-yang-beli"] = layar("1. Pilih yang mau dibeliin", pesan(gabung(tawar), "09.30", pribadi=True, buka=5, pilih=("m:Geprek Bunkan",)), lebar=460) \
             + layar("2. Pilih cara belinya", pesan(gabung(ambil), "09.30", pribadi=True), lebar=440)
         await d.isi(6, (await d.klik(6, f"beli:{HARI}")).form, "DANA", "0000 8765 4321", "Fajar Contoh")
         await d.klik(6, f"ambil:{HARI}", ["*"])
@@ -386,13 +391,13 @@ async def adegan_discord() -> dict[str, str]:
         await d.klik(6, f"orang:{HARI}", ["5"])
 
         f = (await d.klik(3, f"harga:{HARI}:3")).form
-        teks = isi_harga(f, "20000", "13k", "20.000")
+        teks = isi_harga(f, "21000", "19k", "16.000")
         cek = await d.isi(3, f, teks)
         g["fitur-isi-harga"] = layar("1. Klik Isi harga", form(f, teks), lebar=480) \
             + layar("2. Cek total, lalu Kirim tagihan", pesan(gabung(cek), "12.40", pribadi=True), lebar=440)
         await d.klik(3, f"kirim:{HARI}:3")
         f = (await d.klik(6, f"harga:{HARI}:6")).form
-        await d.isi(6, f, isi_harga(f, "25k", "18k"))
+        await d.isi(6, f, isi_harga(f, "18k", "16k"))
         await d.klik(6, f"kirim:{HARI}:6")
 
         kartu_citra = next(p for p in d.invoice.pesan.values() if "Citra" in p.isi["embed"].title)
@@ -403,7 +408,7 @@ async def adegan_discord() -> dict[str, str]:
         terus = await d.isi(1, upload, [Gambar()])
         minta = d.dm(3).akhir
         await d.klik(3, tombol_di(minta)["Terima"], di_dm=True)
-        g["fitur-terima"] = dm(3, pesan({**minta, "files": None}, "12.50", bukti=("Rp20.000", "Citra · BCA")), lebar=460) \
+        g["fitur-terima"] = dm(3, pesan({**minta, "files": None}, "12.50", bukti=("Rp21.000", "Citra · BCA")), lebar=460) \
             + dm(1, pesan(gabung(terus), "12.50", pribadi=True), pesan(d.dm(1).akhir, "12.52"), lebar=440)
 
         tunai = await d.klik(2, tombol_di(d.dm(2).akhir)["Bayar tunai"], di_dm=True)
@@ -413,7 +418,7 @@ async def adegan_discord() -> dict[str, str]:
             + dm(2, pesan(gabung(tunai), "12.55", pribadi=True), pesan(d.dm(2).akhir, "12.57"), lebar=460)
 
         tanya = await d.kirim_gambar(5, Gambar())
-        g["fitur-bukti-lewat-dm"] = dm(5, pesan({}, "12.58", siapa=5, bukti=("Rp18.000", "Fajar · DANA")), pesan(tanya, "12.58"), lebar=480)
+        g["fitur-bukti-lewat-dm"] = dm(5, pesan({}, "12.58", siapa=5, bukti=("Rp16.000", "Fajar · DANA")), pesan(tanya, "12.58"), lebar=480)
         g["fitur-siapa-belum-bayar"] = kanal("titip-makan", pesan(gabung(await d.klik(9, "belum")), "13.00", pribadi=True), lebar=440)
 
         ingat = await d.ketik(3, "ingatkan")
@@ -486,9 +491,9 @@ async def adegan_web(b: Peramban) -> tuple[list[bytes], bytes, bytes]:
     assert jalan, "port web terpakai"
     try:
         await d.detak()
-        d.pesan_web(4, "Warteg", {"Nasi setengah": 1, "Telur balado": 1, "Tempe orek": 1})
-        d.pesan_web(3, "Warteg", {"Nasi putih": 1, "Rendang": 1})
-        await d.nitip(2, "Bakso", "Bakso urat 1 porsi")
+        d.pesan_web(4, "Geprek Bunkan", {"Nasi Geprek Sayap": 1, "Tempe Goreng": 1})
+        d.pesan_web(3, "Geprek Bunkan", {"Nasi Uduk Serundeng": 1, "Sate Kulit": 2})
+        await d.nitip(2, "Nasi Padang Belakang Alfamart", "Rendang")
         d.db.catat_nama(1, ORANG[1])
         url = f"http://127.0.0.1:{PORT_WEB}/?t={d.bot.kunci_web.buat(1, HARI)}"
         tutup = web.keadaan(d.bot, 1, HARI)["tutup_ms"]
@@ -500,8 +505,8 @@ async def adegan_web(b: Peramban) -> tuple[list[bytes], bytes, bytes]:
             await asyncio.sleep(.8)
 
         async def pilih():
-            await b.js("document.querySelector('[data-m=\"Warteg\"]').click()")
-            for k in ("Nasi|Nasi putih", "Ayam|Ayam goreng"):
+            await b.js("document.querySelector('[data-m=\"Geprek Bunkan\"]').click()")
+            for k in ("Nasi geprek|Nasi Geprek Dada", "Ala carte|Es Teh Manis"):
                 await b.js(f"document.querySelector('.row[data-k=\"{k}\"]').click()")
             await asyncio.sleep(.4)
 
@@ -527,7 +532,7 @@ async def adegan_web(b: Peramban) -> tuple[list[bytes], bytes, bytes]:
         d.jam(11, 40)
         await d.detak()
         f = (await d.klik(3, f"harga:{HARI}")).form
-        await d.isi(3, f, isi_harga(f, *("18k" for _ in f.isi.default.split("\n"))))
+        await d.isi(3, f, isi_harga(f, "19k", "16k", "18k", "21k"))
         await d.klik(3, f"kirim:{HARI}")
         jamnya = await b.perintah("Page.addScriptToEvaluateOnNewDocument", source=f"Date.now = () => {tutup + 60 * 60000}")
         await buka(1280, 1000)

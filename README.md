@@ -33,7 +33,7 @@ Selalu ada di channel titipan, jadi tagihan dan rekening bisa dibuka kapan saja.
 
 ### Nitip
 
-Klik **Nitip / Ubah**, pilih menu, tulis pesanan. Tombol yang sama dipakai untuk mengubah atau membatalkan.
+Klik **Nitip / Ubah**, pilih menu, tulis pesanan. Harganya terisi sendiri kalau ditulis seperti nama di menu, misalnya `2x nasi geprek dada, es teh`. Tombol yang sama dipakai untuk mengubah atau membatalkan.
 
 <img src="docs/gambar/fitur-nitip.png" width="934" alt="Nitip">
 

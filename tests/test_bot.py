@@ -18,6 +18,7 @@ from aiohttp import ClientSession, web as aioweb
 import impor_menu
 import jadwal
 import tagihan
+import titipan
 import web
 from database import Database
 from harga import baca_daftar, baca_harga
@@ -541,6 +542,38 @@ class TesTagihan(Kasus):
         await d.isi(1, (await d.klik(1, t["Transfer ke Orang2 (Rp20.000)"])).form, [Gambar()])
         self.assertEqual((d.status(a)[1], d.status(b)[1], len(d.dm(3).pesan)), ("belum", "menunggu", n))
         self.assertIn("bukti transfer", d.dm(2).akhir["content"])
+
+    async def test_pesanan_diketik_dapat_harga(self):
+        from pengaturan import FOLDER, baca_katalog, baca_menu
+        menu = baca_menu(FOLDER / "menu.txt")
+        k = {n: baca_katalog(FOLDER / "katalog.json")[n] for _, n in menu}  # tiap tempat di menu asli punya daftar harga
+        for grup in k.values():  # nama lengkap selalu ketemu, dengan harga yang sama
+            self.assertTrue(1 <= len(titipan.ringkas_harga(grup)) <= 100)
+            for n, h in (x for daftar in grup.values() for x in daftar):
+                self.assertEqual(titipan.cocokkan(grup, n.upper()), ([{"nama": n, "qty": 1, "harga": h}], ""), n)
+        g, contoh = k["Geprek Bunkan"], lambda teks: [(x["nama"], x["qty"]) for x in titipan.cocokkan(g, teks)[0]]
+        self.assertEqual(contoh("2x nasi geprek dada, es teh"), [("Nasi Geprek Dada", 2), ("Es Teh Manis", 1)])
+        self.assertEqual(contoh("nasi geprek dada + es teh x3"), [("Nasi Geprek Dada", 1), ("Es Teh Manis", 3)])
+        self.assertEqual(contoh("es jeruk, 2 Es Jeruk"), [("Es Jeruk", 3)])
+        self.assertEqual(titipan.cocokkan(g, "geprek, 0x es teh, 99 es jeruk, sambal banyak"), ([], "geprek, 0x es teh, 99 es jeruk, sambal banyak"))
+        self.assertEqual(titipan.cocokkan(k["Mie Obama"], "")[0][0]["harga"], 21000)
+        self.assertEqual(titipan.cocokkan(g, ""), ([], ""))
+
+        d = self.d
+        await d.detak()
+        i = await d.nitip(1, "Warteg", "nasi putih, rendang, kuah dipisah")
+        self.assertIn("±Rp20.000 + harga menyusul", i.teks)
+        self.assertEqual(d.db.pesanan("2026-12-23", 1)["detail"], "kuah dipisah")
+        i = await d.nitip(1, "Warteg", "nasi putih, 2x rendang")
+        self.assertIn("Nasi putih, 2x Rendang · ±Rp35.000", i.teks)
+        d.db.catat_nama(3, "Citra")
+        d.db.simpan_rekening(3, "BCA", "123", "Citra")
+        await d.klik(3, "ambil:2026-12-23", "*")
+        for detail, ada in (("rendang", False), ("rendang, kuah dipisah", True)):  # keterangan di daftar belanja
+            await d.nitip(1, "Warteg", detail)
+            await titipan.kirim_belanja(d.bot, "2026-12-23", 3)
+            self.assertEqual("menyusul" in d.dm(3).akhir["embed"].footer.text, ada)
+        self.assertIn("· harga menyusul", (await d.nitip(1, "Bakso", "nasi putih")).teks)  # Bakso contoh tidak punya daftar harga
 
     async def bayar(self, uid) -> dict:
         i = Interaksi(self.d, uid)
