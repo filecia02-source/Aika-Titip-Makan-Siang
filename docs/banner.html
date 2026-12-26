@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Banner README</title>
+<style>
+@font-face{font-family:Baskerville;src:url(../aset/baskerville-700.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Alegreya;src:url(../aset/alegreya-700.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Alegreya;src:url(../aset/alegreya-800i.woff2) format("woff2");font-weight:800;font-style:italic}
+body{margin:0;background:transparent;color:#2b1b0b;font:700 27px/1.35 Alegreya,sans-serif}
+#kanvas{position:relative;width:1280px;height:520px;overflow:hidden;border-radius:18px}
+svg.latar{position:absolute;inset:0;width:100%;height:100%}
+.aika{position:absolute;right:48px;top:8px;width:404px;height:auto}
+.logo{position:absolute;left:62px;top:24px;width:190px;height:auto}
+h1{position:absolute;left:96px;top:150px;margin:0;font:700 128px/1 Baskerville,serif;transform:rotate(-6deg) skewX(-9deg);transform-origin:0 50%;text-shadow:.035em .04em 0 #ffb04a;padding:.06em .3em .12em .12em}
+h1:before{content:"";position:absolute;z-index:-1;inset:.03em -.2em 0 -.34em;background:#fff;clip-path:polygon(0 8%,98% 0,100% 84%,3% 100%)}
+p{position:absolute;left:70px;top:332px;width:600px;margin:0}
+ul{position:absolute;left:66px;top:430px;display:flex;gap:10px;margin:0;padding:0;list-style:none}
+li{padding:7px 24px 9px;background:#fffdf5;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 100%,10px 100%);font-style:italic;font-weight:800;font-size:22px;white-space:nowrap}
+</style>
+<div id="kanvas">
+<svg class="latar" viewBox="0 0 1280 520"><defs>
+<linearGradient id="a" x2="1" y2=".5"><stop stop-color="#ffdc66"/><stop offset=".5" stop-color="#ffc94a"/><stop offset="1" stop-color="#ffb23a"/></linearGradient>
+<linearGradient id="b" x2="1" y2="1"><stop stop-color="#ffa23f"/><stop offset="1" stop-color="#f47c1c"/></linearGradient>
+<linearGradient id="c" x2="0" y2="1"><stop stop-color="#fff8e6"/><stop offset="1" stop-color="#ffe7a3"/></linearGradient>
+<g id="w"><path fill="#ffdf8e" d="M-150 46C-190 44-186 4-146 6-150-40-92-58-72-28-58-84 22-88 34-34 66-62 118-40 108 2 152 0 160 46 122 48Z"/><path fill="#fff" d="M-128 46C-160 42-150 12-122 16-128-24-80-40-60-10-44-62 20-64 28-16 58-40 100-22 90 12 124 12 134 46 104 48Z"/></g></defs>
+<path fill="url(#a)" d="M0 0H1280V520H0Z"/><path fill="#ffe589" d="M0 0H560L0 250Z"/>
+<path fill="url(#c)" d="M690 0H1280V520H800Z"/><use href="#w" transform="translate(868 156) scale(.7)"/><use href="#w" transform="translate(1216 96) scale(.62)"/><use href="#w" transform="translate(1210 330) scale(.8)"/>
+<path fill="url(#b)" d="M0 520V324L743 258 802 520Z"/><path fill="#ffb02a" d="M0 324L742 256 745 270 0 338Z"/>
+<path fill="#fff" d="M684 0H695L812 520H801Z"/><path fill="#ee6c14" d="M695 0H703L820 520H812Z"/>
+</svg>
+<img class="aika" src="../aset/aika.webp" alt="">
+<img class="logo" src="../aset/logo-aika.webp" alt="">
+<h1>Aika</h1>
+<p>Bot Discord untuk titip makan siang. Mencatat pesanan, menagih, dan mengecek siapa yang sudah bayar.</p>
+<ul><li>Discord + web</li><li>Tagihan otomatis</li><li>QRIS</li><li>Rekap bulanan</li></ul>
+</div>

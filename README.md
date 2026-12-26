@@ -1,12 +1,12 @@
-<img src="docs/aika.webp" width="96" alt="Foto profil Aika">
+<p align="center"><img src="docs/gambar/banner.png" width="100%" alt="Aika, bot Discord untuk titip makan siang"></p>
 
-# Aika
+<h1 align="center">Aika</h1>
 
-Bot Discord untuk titip makan siang. Aika mencatat pesanan, membagi siapa yang beli, menagih, dan mengecek siapa yang sudah bayar.
+<p align="center">Bot Discord untuk titip makan siang. Aika mencatat pesanan, membagi siapa yang beli, menagih, dan mengecek siapa yang sudah bayar.</p>
+
+<p align="center"><a href="#fitur">Fitur</a> · <a href="#perintah">Perintah</a> · <a href="#halaman-web-masih-mentah">Halaman web</a> · <a href="#pasang-di-pc">Pasang di PC</a></p>
 
 > Masih dites. Halaman web-nya [masih mentah](#halaman-web-masih-mentah).
-
-[Fitur](#fitur) · [Perintah](#perintah) · [Halaman web](#halaman-web-masih-mentah) · [Pasang di PC](#pasang-di-pc)
 
 | Jam | Yang terjadi |
 |---|---|

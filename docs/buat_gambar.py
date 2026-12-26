@@ -549,7 +549,7 @@ async def main():
     adegan = await adegan_discord()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profil:
         edge = subprocess.Popen([EDGE, "--headless=new", f"--remote-debugging-port={PORT_EDGE}", f"--user-data-dir={profil}",
-                                 "--no-first-run", "--hide-scrollbars", "--disable-extensions", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                 "--no-first-run", "--hide-scrollbars", "--disable-extensions", "--allow-file-access-from-files", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             async with aiohttp.ClientSession() as c:
                 for _ in range(60):
@@ -572,6 +572,15 @@ async def main():
 
                     def img(data: bytes, w: int) -> str:
                         return f'<img class="web" width="{w}" src="data:image/png;base64,{base64.b64encode(data).decode()}">'
+                    await b.ukur(1280, 520)
+                    await b.perintah("Page.navigate", url=(AKAR / "docs" / "banner.html").as_uri())
+                    await asyncio.sleep(.5)
+                    await b.js("document.fonts.ready.then(() => 1)")
+                    await b.perintah("Emulation.setDefaultBackgroundColorOverride", color={"r": 0, "g": 0, "b": 0, "a": 0})
+                    (HASIL / "banner.png").write_bytes(await b.foto())
+                    await b.perintah("Emulation.setDefaultBackgroundColorOverride")
+                    await b.perintah("Page.navigate", url="about:blank")
+                    await asyncio.sleep(.3)
                     await b.gambar("web-hp", "".join(img(x, 390) for x in hp))
                     await b.gambar("web-laptop", img(laptop, 1280))
                     await b.gambar("web-tagihan", img(tagih, 1280))
