@@ -54,7 +54,6 @@ p,h1,h2,h3,dl,dd,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
 .putar{position:absolute;right:24px;top:50%;width:46px;height:46px;margin-top:-23px;border-radius:50%;background:linear-gradient(140deg,#ffc24a,var(--oren))}.putar:after{content:"";position:absolute;inset:15px 13px 15px 17px;background:var(--putih);clip-path:polygon(0 0,100% 50%,0 100%)}
 .kunci{display:flex;width:max-content;gap:4px 16px;margin:12px 0 0 28px;padding:7px 18px 7px 12px;border-radius:99px;background:var(--putih);font:italic 800 17px/1.2 var(--teks)}
 .kunci kbd{font:800 14px/1 var(--teks);background:var(--tinta);color:var(--kuning);border-radius:99px;padding:3px 9px;margin-right:6px}
-.kaki{position:absolute;z-index:3;right:18px;bottom:10px;font-size:15px;color:#5a2e00}
 
 /* makanan samar */
 .mk{--ik:#fff;--ip:#ffdf97;opacity:.5;pointer-events:none}.hp .mk{--ip:#ffc98a;opacity:.3}
@@ -121,7 +120,6 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 .masuk:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 26px,rgba(255,255,255,.22) 26px 34px),linear-gradient(90deg,#ffc24a,#ff9330);clip-path:polygon(0 34%,97% 0,100% 66%,3% 100%)}
 .masuk b{position:relative;transform:rotate(-4deg);font:italic 900 clamp(34px,5.4vw,74px)/1 Archivo,Arial,sans-serif;font-stretch:110%;letter-spacing:-.03em;text-shadow:.05em .05em 0 #fff;white-space:nowrap}
 .aksi{display:flex;flex-wrap:wrap;gap:12px}.aksi .pil{min-height:52px;font-size:20px;padding:0 26px 1px}
-.kredit{position:relative;margin-top:30px;font-size:16px;color:#5a2e00}
 .jajan{position:absolute;bottom:26px;left:calc(50vw - var(--u)*150);right:max(24px,calc(50vw - var(--u)*680));display:flex;justify-content:space-between;pointer-events:none}
 .jajan .mk{--ik:var(--amber);--ip:#ffe3a3;width:50px;height:50px;opacity:.42;transform:rotate(-8deg)}
 .toast{position:fixed;left:50%;top:14px;z-index:20;transform:translate(-50%,-220%);transition:transform .28s cubic-bezier(.16,1,.3,1);background:var(--tinta);color:var(--kuning);padding:13px 24px;border-radius:99px;font-weight:800;width:max-content;max-width:calc(100vw - 28px)}.toast.tampil{transform:translate(-50%,0)}
@@ -133,13 +131,12 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 .ikon .k{fill:var(--tua)}.ikon :is(.p){fill:var(--emas)}.ikon .o{fill:var(--oren)}.ikon :is(.gk,.gp,.go){fill:none;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}.ikon .gk{stroke:var(--tua)}.ikon .gp{stroke:var(--emas)}.ikon .go{stroke:#fff}
 .br .no .ikon{width:38px;height:38px}.br .no .ikon .p{fill:var(--putih)}.br .no .ikon .gp{stroke:var(--putih)}
 .jml{align-self:stretch}.jml:disabled{cursor:default}#tab:not(:empty){margin-bottom:18px}#daftar .sub:first-child{margin-top:0}
-.kr>small{margin-top:8px}.kr h3{font-size:20px;font-weight:800;margin-top:10px}.potret{display:none}.kata small i{white-space:pre}
-@media (max-width:379px){.kata small i{display:none}}
+.kr>small{margin-top:8px}.kr h3{font-size:20px;font-weight:800;margin-top:10px}.potret{display:none}
 
 /* ---------- layar pendek, agak sempit, lalu HP ---------- */
 @media (max-height:740px) and (min-aspect-ratio:1/1){
   .dlg{min-height:86px;padding-top:28px;padding-bottom:12px;font-size:20px}.dlg i{font-size:25px;top:-31px;padding:6px 22px 5px 17px}
-  .pojok{bottom:22px}.kunci{margin-top:9px;padding-top:4px;padding-bottom:4px}.kaki{bottom:3px;font-size:13px}
+  .pojok{bottom:22px}.kunci{margin-top:9px;padding-top:4px;padding-bottom:4px}
   .uang{bottom:22px}.uang>span{padding-top:7px;padding-bottom:8px}.uang b{font-size:calc(var(--u)*46);line-height:1.05}
 }
 @media (max-aspect-ratio:33/20){.pc .m3{display:none}}
@@ -150,18 +147,17 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
   .pg,.isi{width:var(--lb);margin:0 auto}.lat{left:calc(50vw - var(--lb)/2);right:auto;width:var(--lb)}
   .di{left:calc(50% + (var(--mx) - 195)*var(--u));top:calc(50% + (var(--my) - 400)*var(--u))}
   .aika{width:calc(var(--u)*258)}
-  .kata{font-size:calc(var(--u)*32);--r:-9deg!important}.kata.on{font-size:calc(var(--u)*37);margin-top:calc(var(--u)*-4)}.kata.on:before{inset:.02em -.4em .08em -.3em}
-  .kata small{display:block;font:italic 800 16px/1 var(--teks);background:var(--putih);padding:.32em .75em .36em;border-radius:99px;transform:skewX(9deg)}.kata.on small{background:var(--kuning);text-shadow:none}.kata.on small i{display:none}
+  .kata{font-size:calc(var(--u)*38);--r:-9deg!important}.kata.on{font-size:calc(var(--u)*43);margin-top:calc(var(--u)*-4)}.kata.on:before{inset:.02em -.2em .08em -.3em}
+  .kata small{display:block;position:absolute;left:calc(100% + 6px);top:50%;transform-origin:0 50%;font:italic 800 16px/1 var(--teks);background:var(--putih);padding:.4em .85em .45em;border-radius:14px;transform:translateY(-50%) skewX(9deg);text-align:left}.kata small i{display:block;font-size:14px;margin-top:2px}.kata.on small{left:calc(100% + 12px);top:72%;background:var(--kuning);text-shadow:none}
   .jdl{right:auto;left:calc(50% - var(--u)*183);top:18px}.jdl img{width:calc(var(--u)*184)}
   .hud .tgl{font-size:24px;padding:4px 12px 3px 40px}.hud .tgl span{font-size:16px}.hud .jam{margin-right:0}.hud .jam svg{display:none}.hud .jam p{display:block;font-size:17px;padding-right:12px;text-align:right}.hud .jam p span{display:block;font-size:16px;margin-top:2px}
-  .pojok{left:14px;right:14px;width:auto;bottom:40px}.dlg{font-size:19px;min-height:104px;padding:35px 74px 16px 24px}.dlg i{font-size:25px;left:16px;top:-32px;padding:6px 22px 5px 17px}.putar{right:18px;width:40px;height:40px;margin-top:-20px}.putar:after{inset:13px 11px 13px 15px}
-  .kaki{left:14px;right:14px;bottom:12px;font-size:14px;line-height:1.15;color:var(--tinta);text-align:center}
+  .pojok{left:14px;right:14px;width:auto;bottom:22px}.dlg{font-size:19px;min-height:104px;padding:35px 74px 16px 24px}.dlg i{font-size:25px;left:16px;top:-32px;padding:6px 22px 5px 17px}.putar{right:18px;width:40px;height:40px;margin-top:-20px}.putar:after{inset:13px 11px 13px 15px}
   .isi{padding:14px 14px 96px}
   .lat{background:var(--krem2)}
   .top{position:relative;isolation:isolate;margin:-14px -14px 16px;padding:14px 14px 40px;min-height:224px;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:12px}
   .top:before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(100deg,#ffdc66,#ffc94a);clip-path:polygon(0 0,60% 0,70% calc(100% - 18px),0 calc(100% - 4px))}
   .top:after{content:"";position:absolute;inset:0;background:var(--tua);clip-path:polygon(0 calc(100% - 7px),100% calc(100% - 27px),100% calc(100% - 20px),0 100%)}
-  .top .pil{order:-1}.top h1{max-width:56%;font-size:clamp(36px,11vw,54px)}.top h1.sdg{max-width:none;white-space:nowrap;font-size:clamp(25px,7.8vw,42px)}.top h1.pjg{font-size:clamp(23px,6.5vw,30px);transform:rotate(-3deg) skewX(-6deg)}
+  .top .pil{order:-1}.top h1,.top h1.pjg{font-size:calc(var(--lb)*var(--f)/390);line-height:.98;white-space:nowrap}.top h1 span{display:block}
   .potret{display:block;position:absolute;inset:0;z-index:-1;overflow:hidden;background:var(--putih);clip-path:polygon(50% 0,100% 0,100% calc(100% - 22px),60% calc(100% - 13px))}
   .potret:before{content:"";position:absolute;inset:0;background:linear-gradient(160deg,#ffa94a,#f47c1c);clip-path:polygon(calc(50% + 8px) 0,100% 0,100% 100%,calc(60% + 9px) 100%)}
   .potret img{position:absolute;right:2px;top:11px;width:154px;height:auto}
@@ -174,7 +170,7 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
   .masuk{margin-left:-14px;margin-right:-14px}.masuk b{font-size:min(8.6vw,44px)}
   .jajan{left:18px;right:18px}.jajan .mk{width:40px;height:40px}.jajan .mk:nth-child(n+7){display:none}
 }
-@media (max-width:379px){.kaki{font-size:12.5px;white-space:nowrap}.dlg{font-size:18px;min-height:92px;padding-top:29px;padding-bottom:12px}.dlg i{font-size:21px;top:-27px;padding:5px 18px 4px 14px}}
+@media (max-width:379px){.dlg{font-size:18px;min-height:92px;padding-top:29px;padding-bottom:12px}.dlg i{font-size:21px;top:-27px;padding:5px 18px 4px 14px}}
 @media (prefers-reduced-motion:reduce){*,:before,:after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -237,9 +233,8 @@ ${makanan([['geprek', 1182, 502, 64, -8], ['bakso', 1290, 484, 68, -8], ['sate',
 const latar = () => `<div class="lat" aria-hidden="true"><svg class="pc" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs>${langit('l3')}</defs><rect width="1600" height="900" fill="url(#kp)"/><path d="M250 0H560V104L250 74Z" fill="url(#l3)"/>${awan(330, 58, .5)}${awan(500, 40, .4)}<path d="M400 0h18v90h-18zM250 74L560 104V128L250 96Z" fill="#FFD35A"/><path d="M0 230L620 300V346L0 268ZM0 520L640 560V596L0 566Z" fill="#FFCB57"/>${[0, 1, 2, 3, 4, 5].map(i => `<path d="M0 ${664 + i * 42}L700 ${690 + i * 42}V${704 + i * 42}L0 ${682 + i * 42}Z" fill="#FFCB57"/>`).join('')}
 <path d="M500 0H1482L1640 900H650Z" fill="#FFF1C9"/><path d="M500 0H760L910 900H650Z" fill="#FFF7E0"/><path d="M1482 0h9l158 900h-9z" fill="#EE6C14"/><path d="M1491 0h8l158 900h-8z" fill="#FFC94A"/></svg>
 <img class="sil pc" src="aset/aika-oren.webp" alt=""><img class="pc" src="aset/aika-oren.webp" alt=""></div>`;
-// Bidang oranye di depan badan Aika, khusus HP. Makanannya dua kolom, ikut miringnya garis; baris kedua kosong kalau ada label tagihan di situ.
-const HP = ["bakso", "sate", "mie", "minum", "lele", "burger", "geprek", "nasgor"].map((n, i) => [n, i % 2 ? 344 : 292, 471 + (i >> 1) * 52 - i % 2 * 11, 36, -8]);
-const depanHp = label => `<svg class="gb hp" viewBox="0 0 390 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 446L390 370V800H0Z" fill="#FFB02A"/><path d="M0 461L390 385V800H0Z" fill="url(#pt)"/>${makanan(HP.filter((_, i) => !label || i < 2 || i > 3))}</svg>`;
+// Bidang oranye di depan badan Aika, khusus HP. Mangkuk besar keluar dari tepi kanan dan bawahnya di balik kotak ucapan, makanan kecil menyebar di atasnya. Ayamnya naik kalau ada label tagihan di bawahnya.
+const depanHp = label => `<svg class="gb hp" viewBox="0 0 390 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 446L390 370V800H0Z" fill="#FFB02A"/><path d="M0 461L390 385V800H0Z" fill="url(#pt)"/>${makanan([["bakso", 330, 598, 200, -8], ["sate", 338, 430, 46, -8], ["geprek", 354, label ? 473 : 488, label ? 36 : 42, -8], ["minum", 303, 472, 35, 6]])}</svg>`;
 const jam = () => { const d = new Date(Date.now()), m = d.getMinutes(), h = d.getHours() % 12 * 30 + m / 2;
   return `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21.500" fill="#fff" stroke="#ffb23a" stroke-width="5"/><g stroke="#2b1b0b" stroke-width="4.500" stroke-linecap="round"><path d="M24 24V14" transform="rotate(${h} 24 24)"/><path d="M24 24V9.500" stroke-width="3.500" transform="rotate(${m * 6} 24 24)"/></g></svg>`; };
 const PANAH = '<svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"><path d="M15 3L7 11L15 19" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -276,13 +271,13 @@ const OBROLAN = ["Hujan atau cerah, tetap kuantar~", "Mangkuknya nanti kuambil l
 function menuUtama() {
   const o = S.order, w = waktu(), n = S.list.length, u = utang(), p = piutang(), cek = S.tagihan?.bayar.length, siapa = S.nama === "kamu" ? "" : S.nama.split(" ")[0] + ". ";
   return [
-    {t: o ? "Pesananmu" : "Nitip", z: o ? 80 : 102, k: o ? "nota" : "tempat", x: 572, y: 214, r: -14, mx: 26, my: 446,
+    {t: o ? "Pesananmu" : "Nitip", z: o ? 80 : 102, k: o ? "nota" : "tempat", x: 572, y: 214, r: -14, mx: 24, my: 440,
       a: s.basi ? "Link ini udah lewat harinya. Ambil yang baru di Discord~" : s.putus ? "Udah tutup. Pilihanmu tadi belum sempat kucatat." : !S.open ? o ? "Udah tutup. Pesananmu aman~" : "Udah tutup. …Tapi tetap makan ya."
         : o ? "Udah kucatat. Mau ganti? Belum terlambat~" : w.mepet ? "Sebentar lagi tutup. Pilih sekarang~" : `${siapa}Mau makan apa? Tinggal pilih~`},
-    {t: "Yang nitip", z: 86, k: "orang", x: 592, y: 336, r: -12, mx: 34, my: 491, a: `${n ? `Udah ${n} orang nitip.` : "Belum ada yang nitip."} ${S.runner ? `${S.runner} yang beli~` : S.open ? "Belum ada yang beli." : ""}`},
-    {t: "Tagihan", z: 96, k: "tagihan", x: 632, y: 456, r: -10, mx: 42, my: 534, c: u ? `${rp(u)}<i> belum dibayar</i>` : p ? `${rp(p)}<i> belum masuk</i>` : "",
+    {t: "Yang nitip", z: 86, k: "orang", x: 592, y: 336, r: -12, mx: 32, my: 489, a: `${n ? `Udah ${n} orang nitip.` : "Belum ada yang nitip."} ${S.runner ? `${S.runner} yang beli~` : S.open ? "Belum ada yang beli." : ""}`},
+    {t: "Tagihan", z: 96, k: "tagihan", x: 632, y: 456, r: -10, mx: 40, my: 538, c: u ? `${rp(u)}<i> belum dibayar</i>` : p ? `${rp(p)}<i> belum masuk</i>` : "",
       a: u ? `${rp(u)}. Utang itu dibayar, bukan diingat.` : cek ? "Buktimu lagi dicek. Tunggu aja~" : p ? `${rp(p)} belum dibayar ke kamu. Ingatkan aja.` : "Nggak ada tagihan. Bagus~"},
-    {t: "Riwayat", z: 92, k: "riwayat", x: 676, y: 564, r: -7, mx: 50, my: 576, a: "Semua yang pernah kamu titip, kucatat~"},
+    {t: "Riwayat", z: 92, k: "riwayat", x: 676, y: 564, r: -7, mx: 48, my: 587, a: "Semua yang pernah kamu titip, kucatat~"},
   ];
 }
 
@@ -300,8 +295,7 @@ function utama() {
 <img class="aika di" src="aset/aika.webp" width="900" height="1175" alt="Aika dengan kerudung putih dan celemek merah" style="--x:-48;--y:62;--mx:112;--my:93">${depanHp(m[2].c)}
 <h1 class="jdl"><img src="aset/logo-aika.webp" width="1200" height="572" alt="Kyou titip makan"></h1>${hud()}
 <nav aria-label="Menu utama">${m.map((x, i) => `<button class="kata di${i === s.arah ? " on" : ""}" data-a="buka" data-i="${i}" data-nav style="--x:${x.x};--y:${x.y};--mx:${x.mx};--my:${x.my};--r:${x.r}deg;--b:${x.z}">${x.t}${x.c ? `<small>${x.c}</small>` : ""}</button>`).join("")}</nav>
-${kotakUang()}<div class="pojok"><button class="dlg" data-a="ngobrol" aria-label="Ngobrol sama Aika"><i>Aika</i><span role="status" id="ucap">${esc(s.kata ?? m[s.arah].a)}</span><span class="putar" aria-hidden="true"></span></button><p class="kunci pc"><span><kbd>↑</kbd><kbd>↓</kbd>pilih</span><span><kbd>Enter</kbd>buka</span><span><kbd>Esc</kbd>kembali</span></p></div>
-<p class="kaki">Gambar Aika oleh @iheartlinkk. Persona 4 milik Atlus.</p></main>`;
+${kotakUang()}<div class="pojok"><button class="dlg" data-a="ngobrol" aria-label="Ngobrol sama Aika"><i>Aika</i><span role="status" id="ucap">${esc(s.kata ?? m[s.arah].a)}</span><span class="putar" aria-hidden="true"></span></button><p class="kunci pc"><span><kbd>↑</kbd><kbd>↓</kbd>pilih</span><span><kbd>Enter</kbd>buka</span><span><kbd>Esc</kbd>kembali</span></p></div></main>`;
 }
 
 /* ---------- layar isi ---------- tiap fungsi mengembalikan [judul, isi] */
@@ -371,10 +365,21 @@ ${[...new Set(r.map(x => x.bulan))].map(b => `${sub(b, "mie")}<div class="larik"
       return `<div class="br"><div><span class="no"><b>${h}</b><em>${bl}</em></span><span class="tx"><b>${esc(x.isi)}</b><span>ke ${esc(x.ke)}</span></span><span class="hg">${rp(x.harga)}<small>${STATUS[x.status]}</small></span></div></div>`; }).join("")}</div>`).join("")}`];
   },
 };
+// Judul di HP: dicoba semua cara memecah baris, lalu dipakai huruf terbesar yang masih muat di kiri garis putih. Ukuran memakai lebar layar 390.
+const ukur = document.createElement("canvas").getContext("2d");
+function judul(t) {
+  const k = t.split(" "), pecah = i => i === k.length ? [[]] : k.slice(i).flatMap((_, j) => pecah(i + j + 1).map(b => [k.slice(i, i + j + 1).join(" "), ...b]));
+  ukur.font = "700 100px Baskerville,Georgia,serif";
+  const muat = b => { const w = b.map(x => ukur.measureText(x).width / 100), n = b.length;
+    for (let f = Math.min(54, 118 / n); f > 14; f -= .5) if (w.every((x, i) => { const naik = (n - i - .3) * f * .98, y = 178 - naik - x * f * .087; return 14 + x * f + naik * .23 < 194 + y * .185; })) return f;
+    return 14; };
+  const [f, b] = pecah(0).filter(b => b.length < 5).map(b => [muat(b), b]).reduce((a, x) => x[0] - x[1].length * 4 > a[0] - a[1].length * 4 ? x : a);
+  return `<h1 class="${t.length > 12 ? "pjg" : ""}" style="--f:${f}">${b.map(x => `<span>${esc(x)}</span>`).join(" ")}</h1>`;
+}
 function isi() {
   const [j, h] = s.basi ? ["Link lama", info("Link ini sudah nggak berlaku", "Buka Discord, lalu klik tombol <b>Nitip</b> untuk dapat link baru.")] : L[s.layar]();
   const balik = s.basi || s.layar !== "menu" && !s.ubah ? "Menu utama" : s.ubah ? "Nggak jadi ubah" : "Ganti tempat";
-  return `${latar()}<main class="isi"><header class="top"><div class="potret hp" aria-hidden="true"><img src="aset/aika.webp" alt=""></div><h1 class="${j.length > 12 ? "pjg" : j.length > 7 ? "sdg" : ""}">${esc(j)}</h1><button class="pil" data-a="kembali">${PANAH}${balik}</button></header>${h}<p class="kredit">Gambar Aika oleh @iheartlinkk. Persona 4 milik Atlus.</p><div class="jajan" aria-hidden="true">${JAJAN.map(n => `<svg class="mk" viewBox="0 0 48 48">${GAMBAR[n]}</svg>`).join("")}</div></main>`;
+  return `${latar()}<main class="isi"><header class="top"><div class="potret hp" aria-hidden="true"><img src="aset/aika.webp" alt=""></div>${judul(j)}<button class="pil" data-a="kembali">${PANAH}${balik}</button></header>${h}<div class="jajan" aria-hidden="true">${JAJAN.map(n => `<svg class="mk" viewBox="0 0 48 48">${GAMBAR[n]}</svg>`).join("")}</div></main>`;
 }
 const JAJAN = ["geprek", "bakso", "sate", "minum", "lele", "mie", "burger", "nasgor", "padang"];
 
