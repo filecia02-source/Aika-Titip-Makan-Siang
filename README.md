@@ -35,13 +35,17 @@ Selalu ada di channel titipan, jadi tagihan dan rekening bisa dibuka kapan saja.
 
 Klik **Nitip / Ubah** dan pilih tempatnya. Popup berisi menu dan harga tempat itu langsung terbuka. Yang diketik cuma catatan, dan itu boleh kosong. Tombol **Pesen** di pesan harian langsung membuka menu tempatnya.
 
+Kalau sudah ada yang beli, yang muncul cuma menu tempat pilihan mereka, jadi pembeli nggak perlu mampir ke tempat lain. Pembelinya ke dua tempat? Boleh pesan dari dua-duanya. Kalau menunya kebanyakan untuk satu popup, tempatnya dipilih satu-satu. Yang terlanjur nitip di tempat lain dikabari lewat DM.
+
 Untuk mengubah atau membatalkan, klik **Nitip / Ubah** lagi. Kalau mau lebih dari satu porsi, atur jumlahnya di halaman web.
 
 <img src="docs/gambar/fitur-nitip.png" width="934" alt="Nitip">
 
+<img src="docs/gambar/fitur-nitip-pembeli.png" width="934" alt="Nitip setelah ada yang beli">
+
 ### Aku yang beli
 
-Pembeli memilih menu yang mau dibeliin. Boleh lebih dari satu pembeli dalam sehari, tagihannya terpisah.
+Pembeli memilih menu yang mau dibeliin. Yang nitip cuma bisa pesan dari tempat yang dipilih di sini, kecuali ada yang memilih **Semua yang tidak diambil orang lain**. Boleh lebih dari satu pembeli dalam sehari, tagihannya terpisah.
 
 <img src="docs/gambar/fitur-aku-yang-beli.png" width="954" alt="Aku yang beli">
 

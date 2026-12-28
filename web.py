@@ -100,7 +100,7 @@ def tagihan_saya(bot, uid: int, tgl: str) -> dict:
 
     def kelompok(daftar, kunci):
         hasil: dict[int, list] = {}
-        for p in daftar:
+        for p in titipan.gabung(daftar):
             hasil.setdefault(p[kunci], []).append(satu(p))
         return hasil
 
@@ -118,19 +118,24 @@ def tagihan_saya(bot, uid: int, tgl: str) -> dict:
         belanja.append({"bulan": BULAN[b][:3], "total": sum(p["harga"] for p in riwayat if p["tgl"][:7] == f"{y}-{b + 1:02}")})
 
     # Setoran hari ini: milik orang yang memegang titipanku, atau punyaku sendiri kalau aku yang beli.
-    saya = db.pesanan(tgl, uid)
-    pemegang = saya["pembeli_id"] if saya and saya["ditagih"] else uid
+    milik = [p for p in db.pesanan_orang(tgl, uid) if p["ditagih"]]
+    saya = next((p for p in milik if p["pembeli_id"] != uid), next(iter(milik), None))
+    pemegang = saya["pembeli_id"] if saya else uid
     setoran = [p for p in db.pesanan_hari(tgl, pemegang) if p["ditagih"] and p["user_id"] != pemegang]
     return {
-        "nomor": f"TM-{tgl[2:].replace('-', '')}-{saya['id']}" if saya and saya["ditagih"] and pemegang != uid else None,
+        "nomor": nomor_invoice(saya) if saya and pemegang != uid else None,
         "ke": nama(pemegang), "harus": sum(p["harga"] for p in setoran),
         "masuk": sum(p["harga"] for p in setoran if p["status"] == "lunas"),
-        "sisa": sum(p["status"] != "lunas" for p in setoran),
+        "sisa": titipan.orang_unik([p for p in setoran if p["status"] != "lunas"]),
         "bayar": bayar, "piutang": [{"nama": nama(u), "tagihan": isi} for u, isi in kelompok(db.piutang(uid), "user_id").items()],
         "belanja": belanja if any(b["total"] for b in belanja) else [],
         "riwayat": [{**satu(p), "ke": nama(p["pembeli_id"]), "bulan": f"{BULAN[int(p['tgl'][5:7]) - 1]} {p['tgl'][:4]}"}
-                    for p in riwayat if p["pembeli_id"] != uid][:10],
+                    for p in titipan.gabung([p for p in riwayat if p["pembeli_id"] != uid])[:10]],
     }
+
+
+def nomor_invoice(p: dict) -> str:
+    return f"TM-{p['tgl'][2:].replace('-', '')}-{p['id']}"
 
 
 def keadaan(bot, uid: int, tgl: str) -> dict:
@@ -145,7 +150,10 @@ def keadaan(bot, uid: int, tgl: str) -> dict:
                 "isi": isi + siapa, "harga_teks": harga, "items": p["item"], "detail": p["detail"],
                 "status": p["status"] if p["ditagih"] else None, "me": p["user_id"] == uid}
 
-    saya = next((p for p in daftar if p["user_id"] == uid), None)
+    boleh, batas_tempat = titipan.tempat_boleh(bot, tgl)
+    saya = [{**baris(p), "catatan": p["catatan"], "harga": p["harga"], "pembeli": nama_pembeli.get(p["pembeli_id"]),
+             "nomor": nomor_invoice(p) if p["ditagih"] and p["pembeli_id"] != uid else None}
+            for p in daftar if p["user_id"] == uid]
     batas = datetime.combine(datetime.fromisoformat(tgl).date(), a.jam_tutup, a.zona)
     return {
         "nama": (bot.db.orang(uid) or {}).get("nama", "kamu"), "tanggal": tanggal_cantik(tgl),
@@ -153,11 +161,10 @@ def keadaan(bot, uid: int, tgl: str) -> dict:
         "tutup_ms": None if h.get("manual") else int(batas.timestamp() * 1000), "open": bool(h.get("buka")),
         "runner": ", ".join(nama_pembeli.values()) or None,
         "cara": titipan.CARA.get(pembeli[0]["cara"], ("", ""))[1] if len(pembeli) == 1 else "",
-        "menus": [{"emoji": e, "nama": n} for e, n in a.menu] + [{"emoji": "✏️", "nama": "Lain-lain"}],
+        # Kalau pembelinya sudah menentukan tempat, hanya tempat itu yang dikirim.
+        "menus": [{"emoji": e, "nama": n} for e, n in titipan.semua_tempat(bot) if n in boleh], "batas": batas_tempat,
         "katalog": a.katalog, "pilihan": a.pilihan, "tagihan": tagihan_saya(bot, uid, tgl), "list": [baris(p) for p in daftar],
-        "order": {**baris(saya), "items": saya["item"], "detail": saya["detail"],
-                  "catatan": saya["catatan"], "harga": saya["harga"],
-                  "pembeli": nama_pembeli.get(saya["pembeli_id"])} if saya else None,
+        "orang": titipan.orang_unik(daftar), "orders": saya, "order": saya[0] if saya else None,
     }
 
 
@@ -181,7 +188,7 @@ def periksa_pesanan(bot, mentah) -> tuple[dict | None, str]:
             return None, "Jumlah per lauk harus 1 sampai 20."
         jumlah[nama] = qty
     isi = {"menu": menu, "item": [{"nama": n, "qty": q, "harga": harga[n]} for n, q in jumlah.items()],
-           "detail": titipan.rapi(mentah.get("detail"), 200), "catatan": titipan.rapi(mentah.get("catatan"), 150)}
+           "detail": titipan.rapi(mentah.get("detail"), 200), "catatan": titipan.rapi(mentah.get("catatan"), 250)}
     if not isi["item"] and not isi["detail"]:
         if menu == "Lain-lain":
             return None, "Tulis dulu mau nitip apa ya."
@@ -234,16 +241,26 @@ def buat_app(bot) -> web.Application:
             uid, tgl = siapa(r, badan.get("t"))
         except Tolak as e:
             return jawab({"ok": False, "msg": e.pesan}, e.status)
-        if badan.get("order") is None:
-            ok = bot.db.hapus_pesanan(tgl, uid)
+        order = badan.get("order")
+        if order is None or isinstance(order, dict) and order.get("batal") is True:
+            menu = order.get("menu") if order else None
+            if order and not isinstance(menu, str):
+                return jawab({"ok": False, "msg": "Data tidak valid."}, 400)
+            ok = bot.db.hapus_pesanan(tgl, uid, menu)
             pesan = "Titipan kamu dibatalkan 🗑️" if ok else "Titipan sudah ditutup, atau memang belum ada."
         else:
-            isi, pesan = periksa_pesanan(bot, badan["order"])
+            isi, pesan = periksa_pesanan(bot, order)
             if not isi:
                 return jawab({"ok": False, "msg": pesan}, 400)
-            lama = bot.db.pesanan(tgl, uid)
-            ok = bot.db.simpan_pesanan(tgl, uid, isi, bot.sekarang().isoformat())
-            pesan = ("Titipan kamu diubah ✅" if lama else "Sip, titipan kamu dicatat 🙏") if ok else "Yah, titipan sudah ditutup."
+            boleh, batas = titipan.tempat_boleh(bot, tgl)
+            if isi["menu"] not in boleh and bot.db.hari(tgl)["buka"]:
+                return jawab({"ok": False, "msg": f"Hari ini belinya di {', '.join(boleh)}. Yang tadi belum kucatat.",
+                              "state": keadaan(bot, uid, tgl)})
+            lama = bot.db.pesanan_orang(tgl, uid)
+            # Dari tempat-tempat pilihan pembeli boleh pesan semuanya. Kalau tidak dibatasi, yang baru menggantikan yang lama.
+            tambah = batas and lama and isi["menu"] not in [p["menu"] for p in lama] and any(p["menu"] in boleh for p in lama)
+            ok = bot.db.simpan_pesanan(tgl, uid, isi, bot.sekarang().isoformat(), boleh if batas else ())
+            pesan = ("Titipan kamu ditambah ✅" if tambah else "Titipan kamu diubah ✅" if lama else "Sip, titipan kamu dicatat 🙏") if ok else "Yah, titipan sudah ditutup."
         if ok:  # jangan bikin orang menunggu Discord
             tugas = bot.loop.create_task(titipan.segarkan_harian(bot, tgl))
             latar.add(tugas)

@@ -356,6 +356,15 @@ async def adegan_discord() -> dict[str, str]:
             + layar("2. Pilih menunya, lalu Kirim", form(f, ["Rendang"], "kuah dipisah", buka=6),
                     pesan(gabung(jadi), "09.20", pribadi=True), lebar=440)
 
+        d.db.catat_nama(7, ORANG[7])
+        kotak = []
+        for judul, tempat, nilai in (("Pembeli cuma ke Geprek Bunkan", ["Geprek Bunkan"], (["Nasi Geprek Dada"], None, "Bawang", "Dipisah")),
+                                     ("Pembeli ke Geprek Bunkan dan Nescafe", ["Geprek Bunkan", "Nescafe"], (["Nasi Geprek Dada"], "Bawang", "Dipisah", ["Latte"]))):
+            d.db.ambil_menu(HARI, 7, tempat)
+            kotak.append(layar(judul, form((await d.klik(6, f"nitip:{HARI}")).form, *nilai, "tanpa timun"), lebar=440))
+        g["fitur-nitip-pembeli"] = "".join(kotak)
+        d.db.lepas(HARI, 7)
+
         d.pesan_web(1, "Geprek Bunkan", {"Nasi Geprek Dada": 1, "Es Teh Manis": 1})
         d.pesan_web(4, "Geprek Bunkan", {"Nasi Geprek Sayap": 1, "Tempe Goreng": 1}, catatan="sambel dipisah")
         d.pesan_web(3, "Geprek Bunkan", {"Nasi Uduk Serundeng": 1, "Sate Kulit": 2})

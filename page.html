@@ -119,7 +119,7 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 .masuk{position:relative;margin:4px 0 24px calc(var(--u)*-190);height:clamp(110px,15vw,170px);display:grid;place-items:center}
 .masuk:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 26px,rgba(255,255,255,.22) 26px 34px),linear-gradient(90deg,#ffc24a,#ff9330);clip-path:polygon(0 34%,97% 0,100% 66%,3% 100%)}
 .masuk b{position:relative;transform:rotate(-4deg);font:italic 900 clamp(34px,5.4vw,74px)/1 Archivo,Arial,sans-serif;font-stretch:110%;letter-spacing:-.03em;text-shadow:.05em .05em 0 #fff;white-space:nowrap}
-.aksi{display:flex;flex-wrap:wrap;gap:12px}.aksi .pil{min-height:52px;font-size:20px;padding:0 26px 1px}
+.aksi{display:flex;flex-wrap:wrap;gap:12px}.aksi+.st{margin-top:30px}.aksi .pil{min-height:52px;font-size:20px;padding:0 26px 1px}
 .jajan{position:absolute;bottom:26px;left:calc(50vw - var(--u)*150);right:max(24px,calc(50vw - var(--u)*680));display:flex;justify-content:space-between;pointer-events:none}
 .jajan .mk{--ik:var(--amber);--ip:#ffe3a3;width:50px;height:50px;opacity:.42;transform:rotate(-8deg)}
 .toast{position:fixed;left:50%;top:14px;z-index:20;transform:translate(-50%,-220%);transition:transform .28s cubic-bezier(.16,1,.3,1);background:var(--tinta);color:var(--kuning);padding:13px 24px;border-radius:99px;font-weight:800;width:max-content;max-width:calc(100vw - 28px)}.toast.tampil{transform:translate(-50%,0)}
@@ -243,6 +243,7 @@ const tanda = d => `<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden=
 
 /* ---------- hitungan ---------- */
 const lauk = t => Object.values(S.katalog[t] || {}).flat();
+const bisaDipesan = t => S.menus.some(m => m.nama === t), pesananDi = t => S.orders.find(o => o.menu === t);
 const nitipDi = t => S.list.filter(x => x.menu === t);
 const jumlahkan = it => it.reduce((a, x) => a + x.qty * x.harga, 0);
 const banyaknya = it => it.reduce((a, x) => a + x.qty, 0);
@@ -269,7 +270,7 @@ function item() {
 /* ---------- ucapan Aika ---------- pendek, datar, perhatian. Tambah atau hapus kalimat di sini. */
 const OBROLAN = ["Hujan atau cerah, tetap kuantar~", "Mangkuknya nanti kuambil lagi.", "Jangan lama. Keburu dingin~", "Kerupuk. Jangan lupa.", "Di atap gedung pun kuantar~", "Aku nggak buru-buru. Cuma cepat.", "Nambah nasi? Kucatat~", "Minum air putih juga. Bukan cuma es teh.", "Nanti makannya jangan ditunda.", "Yang pedas biar nggak ngantuk. Mungkin."];
 function menuUtama() {
-  const o = S.order, w = waktu(), n = S.list.length, u = utang(), p = piutang(), cek = S.tagihan?.bayar.length, siapa = S.nama === "kamu" ? "" : S.nama.split(" ")[0] + ". ";
+  const o = S.order, w = waktu(), n = S.orang, u = utang(), p = piutang(), cek = S.tagihan?.bayar.length, siapa = S.nama === "kamu" ? "" : S.nama.split(" ")[0] + ". ";
   return [
     {t: o ? "Pesananmu" : "Nitip", z: o ? 80 : 102, k: o ? "nota" : "tempat", x: 572, y: 214, r: -14, mx: 24, my: 440,
       a: s.basi ? "Link ini udah lewat harinya. Ambil yang baru di Discord~" : s.putus ? "Udah tutup. Pilihanmu tadi belum sempat kucatat." : !S.open ? o ? "Udah tutup. Pesananmu aman~" : "Udah tutup. …Tapi tetap makan ya."
@@ -306,32 +307,37 @@ function rincian(m, it, detail, catatan, pasti) {
   return it.map(x => `<p><span>${x.qty}x ${esc(x.nama)}</span><span>${x.harga ? rp(x.qty * x.harga) : "gratis"}</span></p>`).join("")
     + (detail || !it.length ? `<p><span>${esc(detail || pendek(m))}</span>${pasti ? "" : "<span>menyusul</span>"}</p>` : "") + (catatan ? `<p><span>Catatan: ${esc(catatan)}</span></p>` : "");
 }
+// Satu lembar per tempat, karena pembelinya bisa beda.
+function nota1(o, i) {
+  const it = o.items || [], kira = jumlahkan(it), pasti = o.harga ?? null, beda = pasti !== null && kira && !o.detail ? pasti - kira : 0, t = S.tagihan;
+  const besar = pasti !== null ? pasti ? rp(pasti) : "Gratis" : kira ? "±" + rp(kira) : "Menyusul", inv = o.nomor && o.status, luar = S.open && !bisaDipesan(o.menu), d = S.orders.length > 1 ? ` aria-label="${esc(pendek(o.menu))}"` : "";
+  const ket = inv ? `Bayar ke ${esc(o.pembeli || t.ke)}<br>Untuk ${esc(S.nama)}, ${esc(S.tanggal)}` : `${o.pembeli ? "Dibeliin " + esc(o.pembeli) : "Belum ada yang beli"}<br>${pasti !== null ? "Harga asli" : kira ? "Masih perkiraan" + (o.detail ? ", ada yang menyusul" : "") : "Harga dicatat setelah dibeli"}`;
+  return `<section class="st"><div class="ar"><p class="n"><i>${inv ? "INVOICE " + esc(o.nomor) : "TEMPAT"}</i><b>${esc(pendek(o.menu))}</b><span class="cap ${o.status || ""}">${STATUS[o.status] || "Tercatat"}</span></p><div class="t"><span class="bs">${besar}</span><span class="rk">${ket}</span></div></div>
+<div class="kr">${rincian(o.menu, it, o.detail, o.catatan, pasti !== null)}${beda ? `<p><span>Selisih harga asli</span><span>${beda < 0 ? "−" : "+"}${rp(Math.abs(beda))}</span></p>` : ""}</div></section>
+${luar && !o.pembeli ? info("Yang ini belum ada yang beli", `Hari ini belinya di ${esc(deret(S.menus.map(m => pendek(m.nama))))}. Ganti atau batalkan ya.`) : ""}<div class="aksi">${S.open ? `<button class="pil o" data-a="ubah" data-i="${i}"${d && d.replace('="', '="Ubah ')} data-nav>${luar ? "Ganti menu" : "Ubah pesanan"}</button><button class="pil m" data-a="batal" data-i="${i}"${d && d.replace('="', s.yakin === i ? '="Yakin batalkan ' : '="Batalkan ')} data-nav>${s.yakin === i ? "Yakin batalkan?" : "Batalkan"}</button>` : o.status === "belum" ? '<button class="pil o" data-a="buka" data-i="2" data-nav>Cara bayar</button>' : ""}</div>`;
+}
 const L = {
   tempat() {
     if (!S.open) return ["Nitip", info("Titipan hari ini sudah ditutup", (s.putus ? "Pilihan yang tadi kamu susun belum tersimpan." : S.order ? "Pesananmu tetap tercatat." : "Kamu nggak nitip hari ini.") + (S.order ? "" : " Kalau mendesak, tanya langsung ke yang beli."))];
-    const nama = S.menus.map(m => m.nama), rame = nama.filter(t => nitipDi(t).length).sort((a, b) => nitipDi(b).length - nitipDi(a).length), sisa = nama.filter(t => !nitipDi(t).length);
+    const nama = S.menus.map(m => m.nama).filter(t => s.ubah !== "lagi" || !pesananDi(t)), rame = nama.filter(t => nitipDi(t).length).sort((a, b) => nitipDi(b).length - nitipDi(a).length), sisa = nama.filter(t => !nitipDi(t).length);
     const kisar = t => { const h = lauk(t).map(x => x[1]).filter(Boolean); if (!h.length) return ""; const a = Math.min(...h), b = Math.max(...h); return a === b ? rp(a) : `${rp(a)} sampai ${rp(b)}`; };
     const baris = (t, no, sat, ket) => `<button class="br" data-a="tempat" data-t="${esc(t)}" data-nav><span><span class="no">${sat ? `<b>${no}</b><em>${sat}</em>` : no}</span><span class="tx"><b>${esc(pendek(t))}</b>${ket ? `<span>${esc(ket)}</span>` : ""}</span><span class="hg rentang">${kisar(t)}</span></span></button>`;
     const kel = (judul, n, isi) => isi.length ? `${sub(judul, n)}<div class="larik">${isi.join("")}</div>` : "";
-    return [s.ubah ? "Ganti tempat" : "Nitip", kel("Sudah ada yang nitip", "bakso", rame.map(t => baris(t, nitipDi(t).length, "orang", deret(nitipDi(t).map(x => x.nama.split(" ")[0])))))
-      + kel(rame.length ? "Tempat lain" : "Mau makan di mana?", "geprek", sisa.filter(t => lauk(t).length).map(t => baris(t, lauk(t).length, "menu", "")))
+    return [s.ubah === "lagi" ? "Tambah" : s.ubah ? "Ganti tempat" : "Nitip", (S.batas ? `<p class="polos">Hari ini belinya di ${esc(deret(S.menus.map(m => pendek(m.nama))))}.${S.menus.length > 1 ? " Boleh pesan dari semuanya, pilih satu dulu." : ""}</p>` : "") + kel("Sudah ada yang nitip", "bakso", rame.map(t => baris(t, nitipDi(t).length, "orang", deret(nitipDi(t).map(x => x.nama.split(" ")[0])))))
+      + kel(rame.length ? S.batas ? "Belum ada yang nitip" : "Tempat lain" : "Mau makan di mana?", "geprek", sisa.filter(t => lauk(t).length).map(t => baris(t, lauk(t).length, "menu", "")))
       + kel("Ketik sendiri, harga menyusul", "lain-lain", sisa.filter(t => !lauk(t).length).map(t => baris(t, ikon(t), "", t === LAIN ? "Yang nggak ada di daftar" : t.match(/\((.*)\)$/)?.[1])))];
   },
   menu() {
     const t = s.tempat, n = lauk(t).length, lain = t === LAIN;
-    return [pendek(t), `${s.ubah ? '<button class="pil m polos" data-a="gantiTempat">Ganti tempat</button>' : ""}${s.hilang.length ? info("Ada yang berubah", `${esc(s.hilang.join(", "))} sudah nggak ada di daftar, jadi nggak ikut tersimpan. Pilih gantinya atau tulis di bawah.`) : ""}
+    return [pendek(t), `${s.ubah && !S.batas ? '<button class="pil m polos" data-a="gantiTempat">Ganti tempat</button>' : ""}${s.hilang.length ? info("Ada yang berubah", `${esc(s.hilang.join(", "))} sudah nggak ada di daftar, jadi nggak ikut tersimpan. Pilih gantinya atau tulis di bawah.`) : ""}
 ${n > 9 ? `<input id="cari" type="search" autocomplete="off" enterkeyhint="search" placeholder="Cari di ${n} menu" aria-label="Cari menu" value="${esc(s.cari)}">` : ""}<div id="tab"></div><div id="daftar"></div><div id="opsi"></div>
 <label for="detail">${lain ? "Mau nitip apa?" : n ? "Ada yang nggak ada di daftar? <small>Boleh kosong</small>" : "Pesan apa? <small>Boleh kosong</small>"}</label>${n ? `<input id="detail" maxlength="200" autocomplete="off" placeholder="Misalnya kentang balado" value="${esc(s.detail)}">` : `<textarea id="detail" maxlength="200" placeholder="${lain ? "Misalnya siomay 1 porsi, saus kacang banyak" : "Misalnya 1 porsi, pedas sedang"}">${esc(s.detail)}</textarea>`}
 <label for="catatan">Catatan <small>Boleh kosong</small></label><input id="catatan" maxlength="150" autocomplete="off" placeholder="Misalnya sambal dipisah" value="${esc(s.catatan)}">
 <div class="total" id="total"></div>`];
   },
   nota() {
-    const o = S.order, it = o.items || [], kira = jumlahkan(it), pasti = o.harga ?? null, beda = pasti !== null && kira && !o.detail ? pasti - kira : 0, t = S.tagihan;
-    const besar = pasti !== null ? pasti ? rp(pasti) : "Gratis" : kira ? "±" + rp(kira) : "Menyusul", inv = t?.nomor && o.status;
-    const ket = inv ? `Bayar ke ${esc(t.ke)}<br>Untuk ${esc(S.nama)}, ${esc(S.tanggal)}` : `${o.pembeli ? "Dibeliin " + esc(o.pembeli) : S.runner ? "Dibeliin " + esc(S.runner) : "Belum ada yang beli"}<br>${pasti !== null ? "Harga asli" : kira ? "Masih perkiraan" + (o.detail ? ", ada yang menyusul" : "") : "Harga dicatat setelah dibeli"}`;
-    return ["Pesananmu", `${s.baru ? `<p class="masuk"><b>${s.baru}</b></p>` : ""}<section class="st"><div class="ar"><p class="n"><i>${inv ? "INVOICE " + esc(t.nomor) : "TEMPAT"}</i><b>${esc(pendek(o.menu))}</b><span class="cap ${o.status || ""}">${STATUS[o.status] || "Tercatat"}</span></p><div class="t"><span class="bs">${besar}</span><span class="rk">${ket}</span></div></div>
-<div class="kr">${rincian(o.menu, it, o.detail, o.catatan, pasti !== null)}${beda ? `<p><span>Selisih harga asli</span><span>${beda < 0 ? "−" : "+"}${rp(Math.abs(beda))}</span></p>` : ""}</div></section>
-<div class="aksi">${S.open ? `<button class="pil o" data-a="ubah" data-nav>Ubah pesanan</button><button class="pil m" data-a="batal" data-nav>${s.yakin ? "Yakin batalkan?" : "Batalkan"}</button>` : o.status === "belum" ? '<button class="pil o" data-a="buka" data-i="2" data-nav>Cara bayar</button>' : ""}</div>`];
+    const sisa = S.open && S.batas ? S.menus.map(m => m.nama).filter(t => !pesananDi(t)) : [], punya = S.orders.some(o => bisaDipesan(o.menu));
+    return ["Pesananmu", `${s.baru ? `<p class="masuk"><b>${s.baru}</b></p>` : ""}${S.orders.map(nota1).join("")}${sisa.length && punya ? `<div class="aksi"><button class="pil o" data-a="lagi" data-nav>Tambah dari ${esc(sisa.length > 1 ? "tempat lain" : pendek(sisa[0]))}</button></div>` : ""}`];
   },
   orang() {
     const t = S.tagihan, grup = {}, bisa = S.open && (!S.order || s.ubah), aku = (S.runner || "").split(", ").includes(S.nama);
@@ -345,7 +351,7 @@ ${n > 9 ? `<input id="cari" type="search" autocomplete="off" enterkeyhint="searc
 <details class="lipat" id="belanja"${aku ? " open" : ""}><summary><b>Daftar belanja<small>Semua pesanan dijumlah per tempat</small></b>${PANAH}</summary><div class="kr">${isi.map(([m, a]) => `<h3>${esc(pendek(m))}</h3>${belanja(a)}`).join("")}<small>Catatan tiap orang ada di Discord.</small></div></details>
 ${isi.map(([m, a]) => `${sub(pendek(m), m, `${a.length} orang`)}<div class="larik">${a.map(x => {
       const p = x.isi ?? x.text, teks = p.startsWith(m + ": ") ? p.slice(m.length + 2) : p === m ? "" : p, i = S.list.indexOf(x);
-      return `<div class="br${x.me ? " on diam" : ""}"><div><span class="no"><b>${banyaknya(x.items || []) || 1}</b><em>item</em></span><span class="tx"><b>${esc(x.nama)}${x.me ? " (kamu)" : ""}</b><span>${esc(teks)}</span></span><span class="hg">${esc(x.harga_teks).replace(" + harga menyusul", "<small>+ menyusul</small>").replace("harga menyusul", "menyusul")}${x.status ? `<small>${STATUS[x.status]}</small>` : ""}${bisa && !x.me && (x.items?.length || x.detail) ? `<br><button class="pil m" data-a="samain" data-i="${i}" data-nav aria-label="Samain dengan ${esc(x.nama)}">Samain</button>` : ""}</span></div></div>`; }).join("")}</div>`).join("")}`];
+      return `<div class="br${x.me ? " on diam" : ""}"><div><span class="no"><b>${banyaknya(x.items || []) || 1}</b><em>item</em></span><span class="tx"><b>${esc(x.nama)}${x.me ? " (kamu)" : ""}</b><span>${esc(teks)}</span></span><span class="hg">${esc(x.harga_teks).replace(" + harga menyusul", "<small>+ menyusul</small>").replace("harga menyusul", "menyusul")}${x.status ? `<small>${STATUS[x.status]}</small>` : ""}${bisa && bisaDipesan(m) && !x.me && (x.items?.length || x.detail) ? `<br><button class="pil m" data-a="samain" data-i="${i}" data-nav aria-label="Samain dengan ${esc(x.nama)}">Samain</button>` : ""}</span></div></div>`; }).join("")}</div>`).join("")}`];
   },
   tagihan() {
     const t = S.tagihan, a = t?.bayar || [], p = t?.piutang || [], u = utang(), q = piutang();
@@ -378,7 +384,7 @@ function judul(t) {
 }
 function isi() {
   const [j, h] = s.basi ? ["Link lama", info("Link ini sudah nggak berlaku", "Buka Discord, lalu klik tombol <b>Nitip</b> untuk dapat link baru.")] : L[s.layar]();
-  const balik = s.basi || s.layar !== "menu" && !s.ubah ? "Menu utama" : s.ubah ? "Nggak jadi ubah" : "Ganti tempat";
+  const balik = s.basi || s.layar !== "menu" && !s.ubah ? "Menu utama" : s.ubah ? s.ubah === "lagi" ? "Nggak jadi nambah" : "Nggak jadi ubah" : satu() ? "Menu utama" : "Ganti tempat";
   return `${latar()}<main class="isi"><header class="top"><div class="potret hp" aria-hidden="true"><img src="aset/aika.webp" alt=""></div>${judul(j)}<button class="pil" data-a="kembali">${PANAH}${balik}</button></header>${h}<div class="jajan" aria-hidden="true">${JAJAN.map(n => `<svg class="mk" viewBox="0 0 48 48">${GAMBAR[n]}</svg>`).join("")}</div></main>`;
 }
 const JAJAN = ["geprek", "bakso", "sate", "minum", "lele", "mie", "burger", "nasgor", "padang"];
@@ -445,6 +451,7 @@ function pisahCatatan(m, teks) {
   const pilih = {}, sisa = (teks || "").split("; ").filter(b => { const p = (S.pilihan?.[m] || []).find(p => !pilih[p.nama] && p.pilihan.some(x => b === `${p.nama}: ${x}`)); if (p) pilih[p.nama] = b.slice(p.nama.length + 2); return !p; });
   return {pilih, catatan: sisa.join("; ")};
 }
+const satu = () => S.open && S.menus.length === 1;  // pembelinya cuma ke satu tempat: daftar tempatnya dilewati
 const arah = i => { if (i === s.arah && s.kata === null) return; s.arah = i; s.kata = null; document.querySelectorAll(".kata").forEach((k, n) => k.classList.toggle("on", n === i)); $("#ucap").textContent = menuUtama()[i].a; };
 const atur = (m, d) => { const q = Math.min(20, (s.qty[m] || 0) + d); s.qty = {...s.qty}; if (q > 0) s.qty[m] = q; else delete s.qty[m]; segar(); };
 function toast(m) { const t = $("#toast"); t.textContent = m.replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").trim(); t.classList.add("tampil"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("tampil"), 3000); }
@@ -458,10 +465,11 @@ async function salin(teks) {
 
 /* ---------- tombol ---------- */
 const A = {
-  buka: d => { s.arah = +d.i; ke(menuUtama()[s.arah].k); },
+  buka: d => { s.arah = +d.i; const k = menuUtama()[s.arah].k; k === "tempat" && satu() ? bukaTempat(S.menus[0].nama) : ke(k); },
+  lagi: () => { const t = S.menus.map(m => m.nama).filter(t => !pesananDi(t)); s.ubah = "lagi"; Object.assign(s, KOSONG); t.length === 1 ? bukaTempat(t[0], {}) : ke("tempat"); },
   tempat: d => bukaTempat(d.t),
   gantiTempat: () => ke("tempat"),
-  kembali: () => { if (s.ubah) return ke("nota", {ubah: false, ...KOSONG}); ke(s.layar === "menu" ? "tempat" : "utama"); },
+  kembali: () => { if (s.ubah) return ke("nota", {ubah: false, ...KOSONG}); ke(s.layar === "menu" && !satu() ? "tempat" : "utama"); },
   ngobrol: () => { const x = OBROLAN.filter(o => o !== s.kata); s.kata = x[Math.floor(Math.random() * x.length)]; $("#ucap").textContent = s.kata; },
   kat: d => { s.kat = d.k; segar(); }, tambah: d => atur(d.m, 1), kurang: d => atur(d.m, -1), rinci: () => { s.rinci = !s.rinci; segar(); },
   opsi: d => { s.pilih = {...s.pilih, [d.k]: s.pilih[d.k] === d.v ? "" : d.v}; segar(); },
@@ -471,8 +479,8 @@ const A = {
     if (lauk(s.tempat).length && !items.length && !detail) return toast("Pilih minimal satu menu dulu.");
     kirim({menu: s.tempat, items, detail, catatan: catatanLengkap()});
   },
-  ubah: () => { const o = S.order; s.ubah = true; if (S.menus.some(m => m.nama === o.menu)) bukaTempat(o.menu, {...salinPesanan(o.menu, o.items), ...pisahCatatan(o.menu, o.catatan), detail: o.detail || ""}); else ke("tempat"); },
-  batal: () => { if (s.yakin) return kirim(null); s.yakin = true; s.baru = ""; gambar(); setTimeout(() => { if (s.yakin && !s.sibuk) { s.yakin = false; if (s.layar === "nota") gambar(); } }, 4000); },
+  ubah: d => { const o = S.orders[d.i]; s.ubah = true; if (bisaDipesan(o.menu)) bukaTempat(o.menu, {...salinPesanan(o.menu, o.items), ...pisahCatatan(o.menu, o.catatan), detail: o.detail || ""}); else if (satu()) bukaTempat(S.menus[0].nama, {}); else ke("tempat"); },
+  batal: d => { if (s.yakin === +d.i) return kirim(S.orders.length > 1 ? {menu: S.orders[d.i].menu, batal: true} : null); s.yakin = +d.i; s.baru = ""; gambar(); setTimeout(() => { if (s.yakin !== false && !s.sibuk) { s.yakin = false; if (s.layar === "nota") gambar(); } }, 4000); },
   samain: d => { const x = S.list[d.i]; bukaTempat(x.menu, {...salinPesanan(x.menu, x.items), detail: x.detail || ""}); toast(`Disamain dengan ${x.nama}. Cek dulu, lalu simpan.`); },
   salin: async d => { const r = S.tagihan.bayar[d.i]; toast(await salin(r.nomor.replace(/\D/g, "")) ? `Nomor ${r.bank} disalin.` : "Gagal menyalin. Tekan lama nomornya untuk menyalin."); },
 };
@@ -482,7 +490,7 @@ async function kirim(order) {
   s.sibuk = false;
   if (!j) { toast("Gagal tersambung ke bot. Coba lagi ya."); return segar(); }
   toast(j.msg); if (j.state) S = j.state;
-  if (j.ok) { const baru = s.ubah ? "SUDAH DIGANTI!" : "PESANAN MASUK!"; Object.assign(s, KOSONG, {ubah: false, putus: false}); order ? ke("nota", {baru}) : ke("utama", {arah: 0}); }
+  if (j.ok) { const baru = order?.batal ? "" : s.ubah === "lagi" ? "SUDAH DITAMBAH!" : s.ubah ? "SUDAH DIGANTI!" : "PESANAN MASUK!"; Object.assign(s, KOSONG, {ubah: false, putus: false}); order && S.order ? ke("nota", {baru}) : ke("utama", {arah: 0}); }
   else s.basi ? gambar(true) : cocokkan();
 }
 // Data baru dari bot bisa mengubah layar yang sedang dibuka: ditutup, dipesankan lewat Discord, atau dibatalkan.
@@ -491,6 +499,7 @@ function cocokkan() {
   if (!S.open) { if (s.layar === "menu") s.putus = true; s.ubah = false; if (s.layar === "menu") return ke("tempat"); }
   if (s.ubah && !S.order) s.ubah = false;
   if (S.open && pilih && S.order && !s.ubah) return ke("nota");
+  if (S.open && s.layar === "menu" && !bisaDipesan(s.tempat)) { toast(`Hari ini belinya di ${deret(S.menus.map(m => pendek(m.nama)))}.`); return ke("tempat"); }
   if (s.layar === "nota" && !S.order) return ke("utama");
   s.layar === "menu" ? segar() : gambar();
 }
