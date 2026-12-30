@@ -183,7 +183,7 @@ class Database:
                 return False
             k.execute("INSERT OR IGNORE INTO hari(tgl) VALUES(?)", (tgl,))
             k.execute("UPDATE hari SET buka=1, manual=?, rekap_terkirim=0 WHERE tgl=?", (int(manual), tgl))
-            k.execute("DELETE FROM tanda WHERE kunci LIKE ?", (f"rekap:{tgl}:%",))
+            k.execute("DELETE FROM tanda WHERE kunci LIKE ? OR kunci LIKE ?", (f"rekap:{tgl}:%", f"belanja:{tgl}:%"))
         return True
 
     def tutup_hari(self, tgl: str) -> bool:
@@ -224,8 +224,11 @@ class Database:
         self.kon.execute("UPDATE pembeli SET kartu_channel_id=?, kartu_message_id=? WHERE tgl=? AND user_id=?",
                          (channel_id, message_id, tgl, pembeli))
 
-    def tandai_rekap(self, tgl: str):
-        self.kon.execute("UPDATE hari SET rekap_terkirim=1 WHERE tgl=?", (tgl,))
+    def tandai_rekap(self, tgl: str, pembeli: list[int] | tuple = ()):
+        """pembeli = yang masih harus dikirimi DM. Dicatat bersamaan, jadi DM-nya tidak hilang kalau bot mati di sini."""
+        with self.transaksi() as k:
+            k.execute("UPDATE hari SET rekap_terkirim=1 WHERE tgl=?", (tgl,))
+            k.executemany("INSERT OR IGNORE INTO tanda VALUES(?)", [(f"belanja:{tgl}:{u}",) for u in pembeli])
 
     # ---------- pembeli ----------
     def semua_pembeli(self, tgl: str) -> list[dict]:
@@ -346,6 +349,23 @@ class Database:
         """Pesanan pertamanya saja. Yang butuh semuanya memakai pesanan_orang()."""
         return next(iter(self.pesanan_orang(tgl, uid)), None)
 
+    def pesanan_terakhir(self, tgl: str, uid: int) -> list[dict]:
+        """Semua pesanan orang ini di hari terakhir dia nitip, sebelum tgl."""
+        b = self._satu("SELECT MAX(tgl) AS tgl FROM pesanan WHERE user_id=? AND tgl<?", uid, tgl)
+        return self.pesanan_orang(b["tgl"], uid) if b["tgl"] else []
+
+    def giliran(self, sejak: str) -> list[dict]:
+        """
+        [{user_id, nama, beli, nitip}] dalam hari, yang paling jarang beli duluan. Beli = membelikan orang lain.
+        Hari yang titipannya masih buka belum dihitung.
+        """
+        return [dict(b) for b in self.kon.execute("""
+            WITH x AS (SELECT p.* FROM pesanan p JOIN hari h USING(tgl)
+                       WHERE p.tgl>=? AND h.buka=0 AND p.pembeli_id IS NOT NULL AND p.pembeli_id!=p.user_id),
+                 y AS (SELECT DISTINCT pembeli_id AS user_id, tgl, 1 AS beli FROM x UNION ALL SELECT DISTINCT user_id, tgl, 0 FROM x)
+            SELECT user_id, COALESCE(o.nama,'?') AS nama, SUM(beli) AS beli, SUM(1-beli) AS nitip
+            FROM y LEFT JOIN orang o USING(user_id) GROUP BY user_id ORDER BY beli, nitip DESC, nama""", (sejak,))]
+
     def simpan_pesanan(self, tgl: str, uid: int, isi: dict | list[dict], waktu: str, sisakan: tuple | list = ()) -> bool:
         """
         Simpan pesanan, satu isi per tempat. Pesanan lamanya di tempat lain diganti, kecuali yang ada di `sisakan`.
@@ -371,6 +391,18 @@ class Database:
                 harga=NULL""",
                           (tgl, uid, isi["menu"], json.dumps(isi.get("item") or [], ensure_ascii=False),
                            isi.get("detail", ""), isi.get("resto", ""), isi.get("catatan", ""), waktu, pembeli))
+        return True
+
+    def ubah_jumlah(self, tgl: str, uid: int, jumlah: dict[tuple[str, str], int]) -> bool:
+        """{(tempat, nama menu): porsi}. Yang sudah tidak dipesan dilewati. False kalau titipan sudah ditutup."""
+        with self.transaksi() as k:
+            if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
+                return False
+            for p in k.execute("SELECT id, menu, item FROM pesanan WHERE tgl=? AND user_id=?", (tgl, uid)).fetchall():
+                lama = json.loads(p["item"])
+                baru = [{**x, "qty": jumlah.get((p["menu"], x["nama"]), x["qty"])} for x in lama]
+                if baru != lama:
+                    k.execute("UPDATE pesanan SET item=?, harga=NULL WHERE id=?", (json.dumps(baru, ensure_ascii=False), p["id"]))
         return True
 
     def hapus_pesanan(self, tgl: str, uid: int, menu: str | None = None) -> bool:
@@ -413,6 +445,8 @@ class Database:
             for p in baru:
                 lunas = p["harga"] == 0 or p["user_id"] == pembeli
                 k.execute("UPDATE pesanan SET ditagih=1, status=? WHERE id=?", ("lunas" if lunas else "belum", p["id"]))
+                if not lunas:  # dihapus setelah DM-nya dikirim, jadi yang terpotong bisa disusulkan
+                    k.execute("INSERT OR IGNORE INTO tanda VALUES(?)", (f"dm:{tgl}:{pembeli}:{p['user_id']}",))
         return "ok", [p["id"] for p in baru]
 
     def utang(self, uid: int) -> list[dict]:
@@ -434,6 +468,22 @@ class Database:
             return [u for u in uids if k.execute(
                 "UPDATE pesanan SET status='lunas' WHERE tgl=? AND user_id=? AND pembeli_id=? AND ditagih=1 AND status!='lunas'",
                 (tgl, u, pembeli)).rowcount]
+
+    def bisa_batal_lunas(self, tgl: str, pembeli: int) -> list[dict]:
+        """Yang lunas karena pembelinya mengaku sudah terima uang. Yang gratis dan pesanannya sendiri tidak ikut."""
+        return [_pesanan(b) for b in self.kon.execute(
+            PESANAN + "WHERE p.tgl=? AND p.pembeli_id=? AND p.user_id!=p.pembeli_id AND p.ditagih=1 AND p.status='lunas' "
+            "AND p.harga>0 ORDER BY p.id", (tgl, pembeli))]
+
+    def batal_lunas(self, tgl: str, pembeli: int, uids: list[int]) -> list[dict]:
+        """Salah tandai: kembali belum bayar, atau menunggu kalau buktinya masih belum diputuskan. Return yang berubah."""
+        with self.transaksi() as k:
+            daftar = [p for p in self.bisa_batal_lunas(tgl, pembeli) if p["user_id"] in uids]
+            for p in daftar:
+                k.execute("UPDATE pesanan SET status=CASE WHEN EXISTS(SELECT 1 FROM bayar b JOIN bayar_pesanan bp ON bp.bayar_id=b.id "
+                          "WHERE bp.pesanan_id=?1 AND b.status='menunggu') THEN 'menunggu' ELSE 'belum' END WHERE id=?1", (p["id"],))
+                k.execute("DELETE FROM tanda WHERE kunci LIKE ?", (f"terima:{tgl}:%:{p['id']}",))
+        return daftar
 
     # ---------- pembayaran ----------
     def ajukan_bayar(self, pembayar: int, pembeli: int, tanggal: list[str] | None, cara: str, waktu: str) -> dict | None:
@@ -482,8 +532,31 @@ class Database:
                 return "bukan"
             if b["status"] != "menunggu":
                 return "sudah"
+            if not k.execute("SELECT 1 FROM pesanan p JOIN bayar_pesanan bp ON bp.pesanan_id=p.id "
+                             "WHERE bp.bayar_id=? AND p.status='menunggu'", (bid,)).fetchone():
+                k.execute("UPDATE bayar SET status='terima' WHERE id=?", (bid,))  # semuanya sudah ditandai lunas manual
+                return "sudah"
+            if terima:  # dicatat supaya Batalin cuma mengembalikan yang diterima di sini, bukan yang ditandai lunas manual
+                k.execute("INSERT OR IGNORE INTO tanda SELECT 'terima:' || p.tgl || ':' || bp.bayar_id || ':' || p.id FROM pesanan p "
+                          "JOIN bayar_pesanan bp ON bp.pesanan_id=p.id WHERE bp.bayar_id=? AND p.status='menunggu'", (bid,))
             self._putus(k, bid, "terima" if terima else "tolak")
         return "ok"
+
+    def batal_terima(self, bid: int, pembeli: int) -> tuple[str, list[dict]]:
+        """Salah klik Terima: pembayarannya menunggu diputuskan lagi. ('ok'|'bukan'|'sudah', [pesanan yang kembali])"""
+        with self.transaksi() as k:
+            b = self.bayar(bid)
+            if b and b["pembeli_id"] != pembeli:
+                return "bukan", []
+            kunci = {p["id"]: f"terima:{p['tgl']}:{bid}:{p['id']}" for p in b["pesanan"]} if b and b["status"] == "terima" else {}
+            daftar = [p for p in b["pesanan"] if p["status"] == "lunas" and self.ada_tanda(kunci[p["id"]])] if kunci else []
+            if not daftar:
+                return "sudah", []
+            k.execute("UPDATE bayar SET status='menunggu' WHERE id=?", (bid,))
+            for p in daftar:
+                k.execute("UPDATE pesanan SET status='menunggu' WHERE id=?", (p["id"],))
+                k.execute("DELETE FROM tanda WHERE kunci=?", (kunci[p["id"]],))
+        return "ok", daftar
 
     def batalkan_bayar(self, bid: int):
         """Bukti gagal sampai ke pembeli: kembalikan tagihannya jadi belum bayar."""
@@ -520,6 +593,11 @@ class Database:
 
     def ada_tanda(self, kunci: str) -> bool:
         return self._satu("SELECT 1 AS x FROM tanda WHERE kunci=?", kunci) is not None
+
+    def daftar_tanda(self, awalan: str) -> list[list[str]]:
+        """'dm:' -> [['2026-12-23', '3', '1'], ...], isi tanda yang berawalan itu."""
+        return [b[0].removeprefix(awalan).split(":") for b in self.kon.execute(
+            "SELECT kunci FROM tanda WHERE substr(kunci,1,?)=? ORDER BY rowid", (len(awalan), awalan))]
 
     def pasang_tanda(self, kunci: str) -> bool:
         """True kalau baru dipasang, False kalau sudah ada."""

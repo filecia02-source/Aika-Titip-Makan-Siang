@@ -10,7 +10,7 @@ import discord
 from harga import baca_daftar, rupiah
 from pengaturan import BULAN, tanggal_cantik
 from titipan import (IKON, Form, Gaya, admin, aman, balas, gabung, isi_pesanan, orang_unik, pecah, pilihan, perkiraan, potong, rapi,
-                     segarkan_harian, teks_rekening, tombol, wadah)
+                     segarkan_harian, teks_rekening, tombol, view_pembeli, wadah)
 
 log = logging.getLogger("nitip")
 MAKS_FILE = 10 * 1024 * 1024
@@ -214,6 +214,7 @@ async def kartu(bot, tgl: str, pembeli: int) -> None:
         lihat = [tombol("Lihat QRIS", "🔳", "utang")] if (bot.db.orang(pembeli) or {}).get("qris") else []
         isi = {"embed": embed_kartu(bot, tgl, pembeli, daftar), "view": wadah(*([] if lunas else [
             *tombol_bayar(pembeli, tgl), *lihat, tombol("Tandai lunas", "✅", f"lunasi:{kode}")]),
+            *([tombol("Batalin lunas", "↩️", f"batallunas:{kode}")] if lunas and bot.db.bisa_batal_lunas(tgl, pembeli) else []),
             tombol("Ubah harga", "✏️", f"harga:{kode}"))}
         if b["kartu_message_id"]:
             try:
@@ -266,39 +267,60 @@ async def perbarui_dm(bot, daftar: list[dict]) -> None:
             log.warning("DM tagihan %s gagal diperbarui: %s", p["id"], e)
 
 
+async def kirim_dm_tagihan(bot, tgl: str, pembeli: int) -> tuple[int, list[str]]:
+    """DM tagihan yang belum terkirim dari satu pembeli. Panggil sambil memegang kunci_dm. Return (terkirim, yang DM-nya tertutup)."""
+    jumlah, gagal = 0, []
+    for uid in [int(u) for t, p, u in bot.db.daftar_tanda("dm:") if (t, int(p)) == (tgl, pembeli)]:
+        # Yang sudah dibayar selagi bot mati tidak perlu ditagih lagi.
+        daftar = [p for p in bot.db.pesanan_orang(tgl, uid) if p["pembeli_id"] == pembeli and p["ditagih"]
+                  and p["status"] == "belum" and not p["dm_message_id"]]
+        if daftar:
+            pesan = await bot.kirim_dm(uid, **isi_dm(bot, *daftar), files=berkas_qris(bot, [pembeli]))
+            if pesan:
+                jumlah += 1
+                for p in daftar:
+                    bot.db.simpan_dm(p["id"], pesan.channel.id, pesan.id)
+            else:
+                gagal.append(f"<@{uid}>")
+        bot.db.hapus_tanda(f"dm:{tgl}:{pembeli}:{uid}")
+    return jumlah, gagal
+
+
+def teks_gagal(gagal: list[str]) -> str:
+    return "\n⚠️ DM-nya tertutup, kasih tahu langsung ya: " + potong(gagal, 1500).replace("\n", ", ") if gagal else ""
+
+
+async def susulkan_tagihan(bot) -> None:
+    """Dipanggil jadwal: DM tagihan yang terpotong karena bot mati di tengah pengiriman."""
+    async with bot.kunci_dm:
+        for tgl, pembeli in dict.fromkeys((t, int(p)) for t, p, _ in bot.db.daftar_tanda("dm:")):
+            jumlah, gagal = await kirim_dm_tagihan(bot, tgl, pembeli)
+            log.info("Tagihan %s dari %s disusulkan: %d terkirim, %d gagal", tgl, pembeli, jumlah, len(gagal))
+            if gagal:
+                await bot.kirim_dm(pembeli, content=f"Tagihan {tanggal_cantik(tgl)} ada yang belum sampai.{teks_gagal(gagal)}")
+
+
 async def aksi_kirim(i: discord.Interaction, isi: str):
     bot, (tgl, pembeli) = i.client, pecah(isi, i.user.id)
     alasan = boleh_urus(bot, tgl, pembeli, i.user)
     if alasan:
         return await balas(i, alasan)
     await i.response.defer()
-    hasil, baru = bot.db.kirim_tagihan(tgl, pembeli)
-    if hasil != "ok":
-        return await balas(i, {"sudah": "Tagihannya sudah dikirim 👍", "harga": "Masih ada harga yang kosong."}.get(
-            hasil, "Tagihan belum bisa dikirim."))
-    await i.edit_original_response(content="📨 Mengirim tagihan…", view=None)
-    catatan = ""
-    try:
-        await kartu(bot, tgl, pembeli)
-    except Exception as e:
-        log.error("Kartu %s gagal dikirim: %s", isi, e)
-        catatan = "\n⚠️ Kartu tagihan belum masuk ke channel. Bot akan mencoba lagi sendiri."
-    await segarkan_harian(bot, tgl)
-    gagal, jumlah = [], 0
-    tagih: dict[int, list] = {}
-    for p in bot.db.pesanan_hari(tgl, pembeli):
-        if p["id"] in baru and p["user_id"] != pembeli and p["harga"] != 0:
-            tagih.setdefault(p["user_id"], []).append(p)
-    for uid, daftar in tagih.items():
-        pesan = await bot.kirim_dm(uid, **isi_dm(bot, *daftar), files=berkas_qris(bot, [pembeli]))
-        if pesan:
-            jumlah += 1
-            for p in daftar:
-                bot.db.simpan_dm(p["id"], pesan.channel.id, pesan.id)
-        else:
-            gagal.append(f"<@{uid}>")
-    if gagal:
-        catatan += "\n⚠️ DM-nya tertutup, kasih tahu langsung ya: " + potong(gagal, 1500).replace("\n", ", ")
+    async with bot.kunci_dm:  # supaya jadwal tidak ikut mengirim DM yang sama
+        hasil, _ = bot.db.kirim_tagihan(tgl, pembeli)
+        if hasil != "ok":
+            return await balas(i, {"sudah": "Tagihannya sudah dikirim 👍", "harga": "Masih ada harga yang kosong."}.get(
+                hasil, "Tagihan belum bisa dikirim."))
+        await i.edit_original_response(content="📨 Mengirim tagihan…", view=None)
+        catatan = ""
+        try:
+            await kartu(bot, tgl, pembeli)
+        except Exception as e:
+            log.error("Kartu %s gagal dikirim: %s", isi, e)
+            catatan = "\n⚠️ Kartu tagihan belum masuk ke channel. Bot akan mencoba lagi sendiri."
+        await segarkan_harian(bot, tgl)
+        jumlah, gagal = await kirim_dm_tagihan(bot, tgl, pembeli)
+    catatan += teks_gagal(gagal)
     await i.edit_original_response(view=None, content=(
         f"✅ Tagihannya terkirim ke {jumlah} orang. Makasih udah beliin~ Kamu juga makan ya.{catatan}"[:2000]))
 
@@ -559,6 +581,8 @@ async def aksi_bukti(i: discord.Interaction, isi: str):
 async def _putuskan(i: discord.Interaction, bid: str, terima: bool):
     bot = i.client
     await i.response.defer()
+    # Sebagian tagihannya bisa sudah ditandai lunas manual. Yang diputuskan cuma sisanya.
+    sisa = [p for p in (bot.db.bayar(int(bid)) or {"pesanan": []})["pesanan"] if p["status"] == "menunggu"]
     hasil = bot.db.putuskan_bayar(int(bid), i.user.id, terima)
     if hasil == "bukan":
         return await balas(i, "Cuma yang beli yang bisa mengonfirmasi pembayaran ini.")
@@ -566,9 +590,10 @@ async def _putuskan(i: discord.Interaction, bid: str, terima: bool):
     if hasil != "ok":
         akhir = {"terima": "sudah diterima ✅", "tolak": "sudah ditolak ❌"}.get((b or {}).get("status"), "sudah tidak berlaku")
         return await balas(i, f"Pembayaran ini {akhir}.")
+    b |= {"pesanan": sisa, "total": sum(p["harga"] for p in sisa)}
     await i.edit_original_response(
         content=f"{teks_bayar(b)}\n\n" + ("✅ **Diterima, sudah lunas.**" if terima else "❌ **Ditolak, statusnya kembali belum bayar.**"),
-        view=None)
+        view=wadah(tombol("Salah klik, batalin", "↩️", f"batalterima:{bid}")) if terima else None)
     await bot.kirim_dm(b["pembayar_id"], content=(
         f"✅ Uangnya udah masuk, **{rupiah(b['total'])}** ke <@{b['pembeli_id']}>. Makasih~ Semoga kenyang." if terima else
         f"❌ Hm, belum masuk. Pembayaran **{rupiah(b['total'])}** ditolak <@{b['pembeli_id']}>. Cek pelan-pelan aja~\n"
@@ -584,6 +609,53 @@ async def aksi_tolak(i, bid: str):
     await _putuskan(i, bid, False)
 
 
+async def aksi_batalterima(i: discord.Interaction, bid: str):
+    """Salah klik Terima: tombol Terima dan Tolak dimunculkan lagi di pesan yang sama."""
+    bot = i.client
+    await i.response.defer()
+    hasil, daftar = bot.db.batal_terima(int(bid), i.user.id)
+    if hasil == "bukan":
+        return await balas(i, "Cuma yang beli yang bisa membatalkan ini.")
+    if hasil != "ok":
+        return await balas(i, "Yang ini sudah tidak bisa dibatalkan, statusnya sudah berubah.")
+    b = bot.db.bayar(int(bid)) | {"pesanan": daftar, "total": sum(p["harga"] for p in daftar)}
+    await i.edit_original_response(
+        content=f"{teks_bayar(b)}\n\n↩️ Udah dibatalin. Cek lagi uangnya, lalu klik **Terima** atau **Tolak**.",
+        view=wadah(*view_putusan(int(bid))))
+    await bot.kirim_dm(b["pembayar_id"], content=(
+        f"↩️ Maaf, tadi <@{i.user.id}> salah klik. Pembayaran **{rupiah(b['total'])}** dicek ulang dulu ya. "
+        "Kamu nggak perlu kirim bukti lagi."))
+    await segarkan_tagihan(bot, b)
+
+
+async def aksi_batallunas(i: discord.Interaction, isi: str):
+    bot, (tgl, pembeli) = i.client, pecah(isi, i.user.id)
+    if pembeli != i.user.id:
+        return await balas(i, "Cuma yang beli yang bisa membatalkan lunas.")
+    daftar = gabung(bot.db.bisa_batal_lunas(tgl, pembeli))
+    if not daftar:
+        return await balas(i, "Belum ada yang lunas.")
+    opsi = [discord.SelectOption(label=f"{p['nama'][:50]}: {rupiah(p['harga'])}", value=str(p["user_id"])) for p in daftar]
+    await balas(i, "Siapa yang ternyata belum bayar?"
+                + ("\n_Hanya 25 pertama yang tampil. Ulangi untuk sisanya._" if len(opsi) > 25 else ""),
+                wadah(pilihan("Pilih orangnya…", f"batallunas2:{tgl}", opsi, 25)))
+
+
+async def aksi_batallunas2(i: discord.Interaction, tgl: str):
+    bot = i.client
+    await i.response.defer()
+    daftar = gabung(bot.db.batal_lunas(tgl, i.user.id, [int(v) for v in i.data["values"]]))
+    await i.edit_original_response(view=None, content=(
+        "↩️ Lunasnya dibatalin: " + ", ".join(f"<@{p['user_id']}>" for p in daftar) if daftar else "Tidak ada yang berubah."))
+    if not daftar:
+        return
+    await segarkan_tagihan(bot, {"pesanan": daftar})
+    for p in daftar:
+        await bot.kirim_dm(p["user_id"], content=(
+            f"↩️ Maaf, tadi <@{i.user.id}> salah tandai. Tagihan {tanggal_cantik(tgl)} **{rupiah(p['harga'])}** ternyata belum lunas. "
+            "Kalau kamu udah bayar, bilang ke orangnya ya."))
+
+
 async def aksi_lunasi(i: discord.Interaction, isi: str):
     """Pembeli menandai lunas sendiri, untuk yang bayar langsung atau DM-nya tertutup."""
     bot, (tgl, pembeli) = i.client, pecah(isi, i.user.id)
@@ -597,7 +669,8 @@ async def aksi_lunasi(i: discord.Interaction, isi: str):
                                  emoji=IKON[p["status"]]) for p in belum]
     await balas(i, "Siapa yang uangnya sudah kamu terima?"
                 + ("\n_Hanya 25 pertama yang tampil. Ulangi untuk sisanya._" if len(opsi) > 25 else ""),
-                wadah(pilihan("Pilih orangnya…", f"lunasi2:{tgl}", opsi, 25)))
+                wadah(pilihan("Pilih orangnya…", f"lunasi2:{tgl}", opsi, 25), *(
+                    [tombol("Batalin yang udah lunas", "↩️", f"batallunas:{tgl}")] if bot.db.bisa_batal_lunas(tgl, pembeli) else [])))
 
 
 async def aksi_lunasi2(i: discord.Interaction, tgl: str):
@@ -622,6 +695,15 @@ async def ingatkan(bot, uid: int, pembeli: int | None = None) -> bool:
     embed, view, gambar = isi_utang(bot, uid, pembeli)
     return await bot.kirim_dm(uid, content="👋 Permisi~ Yang ini belum dibayar. Siapa tahu kamu lupa.", embed=embed,
                               view=view, files=gambar) is not None
+
+
+async def ingatkan_isi_harga(bot, tgl: str, pembeli: int, lagi: bool) -> None:
+    """Pembeli yang tagihannya belum dikirim. Kalau isinya cuma pesanannya sendiri, tidak ada yang perlu ditagih."""
+    orang = orang_unik([p for p in bot.db.pesanan_hari(tgl, pembeli) if not p["ditagih"] and p["user_id"] != pembeli])
+    if orang:
+        await bot.kirim_dm(pembeli, view=view_pembeli(tgl, pembeli), content=(
+            f"🧾 {'Tagihannya masih belum dikirim' if lagi else 'Udah makan? Tagihan hari ini belum dikirim'}, ada **{orang} orang** yang nunggu.\n"
+            "Klik **Isi harga**, cek totalnya, lalu **Kirim tagihan**. Pelan-pelan aja~"))
 
 
 async def aksi_ingatkan(i: discord.Interaction):

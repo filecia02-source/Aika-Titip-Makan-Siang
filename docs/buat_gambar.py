@@ -14,6 +14,7 @@ import itertools
 import json
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -182,7 +183,7 @@ def form(f, *nilai, buka=0) -> str:
             h += '<div class="kolom kosong">📎 Pilih gambar dari galeri</div>'
             continue
         if k["type"] == 3:
-            h += daftar_pilihan({**k, "placeholder": next((o["label"] for o in k["options"] if o["value"] == v), k["placeholder"])}, buka,
+            h += daftar_pilihan({**k, "placeholder": next((o["label"] for o in k["options"] if o["value"] == v), k.get("placeholder", ""))}, buka,
                                 tuple(v) if isinstance(v, list) else (v,))
             continue
         h += (
@@ -297,10 +298,16 @@ async def adegan_bayar() -> dict[str, str]:
             await d.klik(pembeli, f"kirim:{hari[-1]}")
         bayar, utang = await d.ketik(4, "bayar"), await d.ketik(3, "utang")
         popup = (await d.klik(4, "transfer:3")).form
+        giliran = await d.ketik(4, "giliran")
+        d.jam(9, 0, 24)
+        await d.detak()
+        lagi = await d.klik(4, f"ulang:{d.bot.hari_ini()}")
         return {
             "perintah-bayar": kanal("titip-makan", perintah("/bayar"), pesan(gabung(bayar), "13.00", pribadi=True), lebar=520)
             + layar("Klik Transfer ke Citra", form(popup, [hari[0], hari[2]], buka=2), lebar=380),
-            "perintah-utang": kanal("titip-makan", perintah("/utang"), pesan(gabung(utang), "13.00", pribadi=True), lebar=520)}
+            "perintah-utang": kanal("titip-makan", perintah("/utang"), pesan(gabung(utang), "13.00", pribadi=True), lebar=520),
+            "perintah-giliran": kanal("titip-makan", perintah("/giliran"), pesan(gabung(giliran), "13.00", pribadi=True), lebar=520),
+            "fitur-kayak-kemarin": kanal("titip-makan", pesan(gabung(lagi), "09.05", pribadi=True), lebar=480)}
     finally:
         d.bubar()
 
@@ -327,6 +334,16 @@ async def adegan_admin() -> dict[str, str]:
         g["perintah-libur"] = kanal("titip-makan", perintah("/libur", tanggal="2026-12-24", keterangan="Cuti bersama Natal"),
                                     pesan(gabung(tambah), "13.05", pribadi=True), perintah("/libur"),
                                     pesan(gabung(daftar), "13.06", pribadi=True), lebar=560)
+        d.atur.folder_menu.mkdir()  # salinan: menu yang asli tidak ikut berubah
+        for berkas in ("menu.txt", "katalog.json", "pilihan.json"):
+            shutil.copy(AKAR / berkas, d.atur.folder_menu)
+        pilih = await d.ketik(9, "menu")
+        await d.klik(9, "menu", "Geprek Jo")
+        f = (await d.klik(9, "menuubah:Geprek Jo")).form
+        teks = f.isi.default.replace("11000", "12k", 1) + "\nEs teh = 5000"
+        g["perintah-menu"] = layar("1. Ketik /menu, pilih tempatnya", pesan(gabung(pilih), "14.00", pribadi=True, buka=5, pilih=("Geprek Jo",)), lebar=420) \
+            + layar("2. Ubah, tambah, atau hapus barisnya", form(f, teks), lebar=440) \
+            + layar("3. Langsung kepakai", pesan(gabung(await d.isi(9, f, teks)), "14.01", pribadi=True), lebar=420)
         d.jam(10, 0, 26)  # Sabtu: tidak buka sendiri
         await d.detak()
         i = await d.ketik(9, "nitip-buka")
@@ -366,6 +383,11 @@ async def adegan_discord() -> dict[str, str]:
         d.db.lepas(HARI, 7)
 
         d.pesan_web(1, "Geprek Bunkan", {"Nasi Geprek Dada": 1, "Es Teh Manis": 1})
+        punya = await d.klik(1, f"nitip:{HARI}")
+        f = (await d.klik(1, tombol_di(gabung(punya))["Atur jumlah"])).form
+        g["fitur-jumlah-porsi"] = layar("1. Klik Atur jumlah", pesan(gabung(punya), "09.22", pribadi=True), lebar=440) \
+            + layar("2. Pilih jumlahnya", form(f, "1", "2"), pesan(gabung(await d.isi(1, f, "1", "2")), "09.22", pribadi=True), lebar=440)
+        await d.isi(1, f, "1", "1")
         d.pesan_web(4, "Geprek Bunkan", {"Nasi Geprek Sayap": 1, "Tempe Goreng": 1}, catatan="sambel dipisah")
         d.pesan_web(3, "Geprek Bunkan", {"Nasi Uduk Serundeng": 1, "Sate Kulit": 2})
         await d.nitip(5, "Nasi Padang Belakang Alfamart", "Ayam bakar paha atas")

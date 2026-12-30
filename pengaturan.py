@@ -42,20 +42,22 @@ def _jam(nama: str, bawaan: str) -> time:
     return time(int(m[1]), int(m[2]))
 
 
+def baris_menu(baris: str) -> tuple[str, str] | None:
+    """Satu baris menu.txt -> (emoji, nama). Baris tanpa emoji tetap diterima. None untuk komentar dan baris kosong."""
+    baris = baris.strip()
+    if not baris or baris.startswith("#"):
+        return None
+    depan, _, sisa = baris.partition(" ")
+    emoji, nama = (depan, sisa.strip()) if sisa.strip() and not any(c.isalnum() for c in depan) else ("🍽️", baris)
+    return emoji, nama[:60]
+
+
 def baca_menu(berkas: Path) -> list[tuple[str, str]]:
-    """menu.txt -> [(emoji, nama)]. Baris tanpa emoji tetap diterima."""
+    """menu.txt -> [(emoji, nama)]"""
     hasil, sudah = [], set()
     for baris in berkas.read_text(encoding="utf-8").splitlines():
-        baris = baris.strip()
-        if not baris or baris.startswith("#"):
-            continue
-        depan, _, sisa = baris.partition(" ")
-        if sisa.strip() and not any(c.isalnum() for c in depan):
-            emoji, nama = depan, sisa.strip()
-        else:
-            emoji, nama = "🍽️", baris
-        nama = nama[:60]
-        if nama not in sudah and nama != "Lain-lain":
+        emoji, nama = baris_menu(baris) or ("", "")
+        if nama and nama not in sudah and nama != "Lain-lain":
             sudah.add(nama)
             hasil.append((emoji, nama))
     if not hasil:
@@ -131,6 +133,7 @@ class Pengaturan:
     web_url: str = ""
     folder_data: Path = FOLDER / "data"
     folder_desain: Path = FOLDER / "desain"
+    folder_menu: Path = FOLDER  # menu.txt, katalog.json, pilihan.json: tempat /menu menyimpan
     menu: list = field(default_factory=lambda: baca_menu(FOLDER / "menu.txt"))
     katalog: dict = field(default_factory=lambda: baca_katalog(FOLDER / "katalog.json"))
     pilihan: dict = field(default_factory=lambda: baca_pilihan(FOLDER / "pilihan.json"))

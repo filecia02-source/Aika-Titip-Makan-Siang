@@ -83,14 +83,16 @@ button.br:is(:hover,:focus-visible)>span,.br.on>div{background:linear-gradient(9
 .kecil .br>div{min-height:56px}.kecil .no{width:74px}.kecil .no b{font-size:32px}.kecil .tx b{font-size:19px;font-weight:700}.kecil .on .tx b{font-weight:800}.kecil .hg{padding-right:16px;font-size:19px}
 .br .tb{flex:1;min-width:0;display:flex;align-items:center}.br .tb .no{align-self:stretch}
 .pm{flex:none;display:flex;align-items:center;padding-right:16px}.pm button{width:44px;height:48px;display:grid;place-items:center}
-.pilih{display:flex;flex-wrap:wrap;gap:8px}.pilih button{min-height:44px;padding:0 20px 1px;background:var(--muda);clip-path:polygon(0 0,calc(100% - 9px) 0,100% 100%,9px 100%);font-weight:800}.pilih button[aria-pressed=true]{background:var(--oren)}
-.pilih i{font-style:normal;background:var(--tinta);color:var(--kuning);border-radius:99px;padding:0 8px;margin-left:7px;font-size:16px}
+.pilih{display:flex;flex-wrap:wrap;gap:8px}.pilih button{position:relative;min-height:44px;padding:0 20px 1px;background:var(--muda);clip-path:polygon(0 0,calc(100% - 9px) 0,100% 100%,9px 100%);font-weight:800}.pilih button[aria-pressed=true]{background:var(--oren)}
+.pilih i{font-style:normal;background:var(--tinta);color:var(--kuning);border-radius:99px;padding:0 6px;font-size:14px;line-height:20px;position:absolute;right:8px;top:calc(50% - 10px)}
+#tab button{padding:0 22px 1px}#tab button:has(i){padding:0 33px 1px 11px}
 label,.lb{display:block;margin:20px 0 8px;font-weight:800}label small{font-size:17px;font-weight:500}
 input,textarea{display:block;width:100%;min-height:54px;padding:13px 18px;border:0;border-bottom:4px solid var(--tua);border-radius:0;background:var(--putih);color:var(--tinta);font:inherit;-webkit-appearance:none;appearance:none}textarea{min-height:92px;resize:vertical}
 input::placeholder,textarea::placeholder{color:#75694f;opacity:1}
 #cari{margin:0 0 16px}
 .info{background:var(--putih);border:3px solid var(--kuning);border-radius:12px;padding:14px 20px;margin-bottom:18px;overflow-wrap:anywhere}.info b{font-weight:800;font-size:22px}
 .polos{margin-bottom:18px}
+.ulang{margin-bottom:18px}.ulang .br .tx{padding-left:26px}.gl{margin-top:10px}
 
 .total{position:sticky;bottom:14px;z-index:3;margin-top:22px;background:var(--putih);border-radius:16px 60px 60px 40px;padding:12px 14px 12px 30px;box-shadow:-6px -6px 0 -1px var(--amber),0 5px 0 var(--tua)}
 .total>div:last-child{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -123,6 +125,7 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 .jajan{position:absolute;bottom:26px;left:calc(50vw - var(--u)*150);right:max(24px,calc(50vw - var(--u)*680));display:flex;justify-content:space-between;pointer-events:none}
 .jajan .mk{--ik:var(--amber);--ip:#ffe3a3;width:50px;height:50px;opacity:.42;transform:rotate(-8deg)}
 .toast{position:fixed;left:50%;top:14px;z-index:20;transform:translate(-50%,-220%);transition:transform .28s cubic-bezier(.16,1,.3,1);background:var(--tinta);color:var(--kuning);padding:13px 24px;border-radius:99px;font-weight:800;width:max-content;max-width:calc(100vw - 28px)}.toast.tampil{transform:translate(-50%,0)}
+@media (min-aspect-ratio:1001/1000){#akar:has(.isi)~.toast{left:24px;top:auto;bottom:24px;max-width:calc(50vw - var(--u)*190 - 24px);border-radius:28px;transform:translateY(220%)}#akar:has(.isi)~.toast.tampil{transform:none}}
 
 .nyala>main{animation:nyala .34s ease-out}@keyframes nyala{0%{clip-path:inset(49.6% 0)}40%{clip-path:inset(48.5% 0)}100%{clip-path:inset(0)}}
 .nyala .masuk{animation:sabet .38s cubic-bezier(.2,1.3,.4,1)}@keyframes sabet{from{transform:translateX(120px) scaleX(.2);opacity:0}}
@@ -307,6 +310,7 @@ function rincian(m, it, detail, catatan, pasti) {
   return it.map(x => `<p><span>${x.qty}x ${esc(x.nama)}</span><span>${x.harga ? rp(x.qty * x.harga) : "gratis"}</span></p>`).join("")
     + (detail || !it.length ? `<p><span>${esc(detail || pendek(m))}</span>${pasti ? "" : "<span>menyusul</span>"}</p>` : "") + (catatan ? `<p><span>Catatan: ${esc(catatan)}</span></p>` : "");
 }
+const giliran = () => S.giliran?.length ? `<details class="lipat gl" id="giliran"><summary><b>Giliran beli<small>Paling atas yang paling jarang beli</small></b>${PANAH}</summary><div class="kr">${S.giliran.map(g => `<p><span>${esc(g.nama)}${g.me ? " (kamu)" : ""}<small>nitip ${g.nitip}x</small></span><span>beli ${g.beli}x</span></p>`).join("")}<small>30 hari terakhir. Cuma saran, siapa aja boleh beli.</small></div></details>` : "";
 // Satu lembar per tempat, karena pembelinya bisa beda.
 function nota1(o, i) {
   const it = o.items || [], kira = jumlahkan(it), pasti = o.harga ?? null, beda = pasti !== null && kira && !o.detail ? pasti - kira : 0, t = S.tagihan;
@@ -316,6 +320,8 @@ function nota1(o, i) {
 <div class="kr">${rincian(o.menu, it, o.detail, o.catatan, pasti !== null)}${beda ? `<p><span>Selisih harga asli</span><span>${beda < 0 ? "−" : "+"}${rp(Math.abs(beda))}</span></p>` : ""}</div></section>
 ${luar && !o.pembeli ? info("Yang ini belum ada yang beli", `Hari ini belinya di ${esc(deret(S.menus.map(m => pendek(m.nama))))}. Ganti atau batalkan ya.`) : ""}<div class="aksi">${S.open ? `<button class="pil o" data-a="ubah" data-i="${i}"${d && d.replace('="', '="Ubah ')} data-nav>${luar ? "Ganti menu" : "Ubah pesanan"}</button><button class="pil m" data-a="batal" data-i="${i}"${d && d.replace('="', s.yakin === i ? '="Yakin batalkan ' : '="Batalkan ')} data-nav>${s.yakin === i ? "Yakin batalkan?" : "Batalkan"}</button>` : o.status === "belum" ? '<button class="pil o" data-a="buka" data-i="2" data-nav>Cara bayar</button>' : ""}</div>`;
 }
+// Pesanan terakhir, sekali pencet langsung tersimpan.
+const ulang = () => S.open && S.lalu && !S.order && !s.ubah ? `<div class="larik ulang"><button class="br" data-a="ulang" data-nav><span><span class="tx"><b>Kayak ${esc(S.lalu.kapan)}</b><span>${esc(S.lalu.isi)}</span></span><span class="hg">${S.lalu.harga ? "±" + rp(S.lalu.harga) : "menyusul"}<br><span class="pil m">Pesan</span></span></span></button></div>` : "";
 const L = {
   tempat() {
     if (!S.open) return ["Nitip", info("Titipan hari ini sudah ditutup", (s.putus ? "Pilihan yang tadi kamu susun belum tersimpan." : S.order ? "Pesananmu tetap tercatat." : "Kamu nggak nitip hari ini.") + (S.order ? "" : " Kalau mendesak, tanya langsung ke yang beli."))];
@@ -323,13 +329,13 @@ const L = {
     const kisar = t => { const h = lauk(t).map(x => x[1]).filter(Boolean); if (!h.length) return ""; const a = Math.min(...h), b = Math.max(...h); return a === b ? rp(a) : `${rp(a)} sampai ${rp(b)}`; };
     const baris = (t, no, sat, ket) => `<button class="br" data-a="tempat" data-t="${esc(t)}" data-nav><span><span class="no">${sat ? `<b>${no}</b><em>${sat}</em>` : no}</span><span class="tx"><b>${esc(pendek(t))}</b>${ket ? `<span>${esc(ket)}</span>` : ""}</span><span class="hg rentang">${kisar(t)}</span></span></button>`;
     const kel = (judul, n, isi) => isi.length ? `${sub(judul, n)}<div class="larik">${isi.join("")}</div>` : "";
-    return [s.ubah === "lagi" ? "Tambah" : s.ubah ? "Ganti tempat" : "Nitip", (S.batas ? `<p class="polos">Hari ini belinya di ${esc(deret(S.menus.map(m => pendek(m.nama))))}.${S.menus.length > 1 ? " Boleh pesan dari semuanya, pilih satu dulu." : ""}</p>` : "") + kel("Sudah ada yang nitip", "bakso", rame.map(t => baris(t, nitipDi(t).length, "orang", deret(nitipDi(t).map(x => x.nama.split(" ")[0])))))
+    return [s.ubah === "lagi" ? "Tambah" : s.ubah ? "Ganti tempat" : "Nitip", (S.batas ? `<p class="polos">Hari ini belinya di ${esc(deret(S.menus.map(m => pendek(m.nama))))}.${S.menus.length > 1 ? " Boleh pesan dari semuanya, pilih satu dulu." : ""}</p>` : "") + ulang() + kel("Sudah ada yang nitip", "bakso", rame.map(t => baris(t, nitipDi(t).length, "orang", deret(nitipDi(t).map(x => x.nama.split(" ")[0])))))
       + kel(rame.length ? S.batas ? "Belum ada yang nitip" : "Tempat lain" : "Mau makan di mana?", "geprek", sisa.filter(t => lauk(t).length).map(t => baris(t, lauk(t).length, "menu", "")))
       + kel("Ketik sendiri, harga menyusul", "lain-lain", sisa.filter(t => !lauk(t).length).map(t => baris(t, ikon(t), "", t === LAIN ? "Yang nggak ada di daftar" : t.match(/\((.*)\)$/)?.[1])))];
   },
   menu() {
     const t = s.tempat, n = lauk(t).length, lain = t === LAIN;
-    return [pendek(t), `${s.ubah && !S.batas ? '<button class="pil m polos" data-a="gantiTempat">Ganti tempat</button>' : ""}${s.hilang.length ? info("Ada yang berubah", `${esc(s.hilang.join(", "))} sudah nggak ada di daftar, jadi nggak ikut tersimpan. Pilih gantinya atau tulis di bawah.`) : ""}
+    return [pendek(t), `${satu() ? ulang() : ""}${s.ubah && !S.batas ? '<button class="pil m polos" data-a="gantiTempat">Ganti tempat</button>' : ""}${s.hilang.length ? info("Ada yang berubah", `${esc(s.hilang.join(", "))} sudah nggak ada di daftar, jadi nggak ikut tersimpan. Pilih gantinya atau tulis di bawah.`) : ""}
 ${n > 9 ? `<input id="cari" type="search" autocomplete="off" enterkeyhint="search" placeholder="Cari di ${n} menu" aria-label="Cari menu" value="${esc(s.cari)}">` : ""}<div id="tab"></div><div id="daftar"></div><div id="opsi"></div>
 <label for="detail">${lain ? "Mau nitip apa?" : n ? "Ada yang nggak ada di daftar? <small>Boleh kosong</small>" : "Pesan apa? <small>Boleh kosong</small>"}</label>${n ? `<input id="detail" maxlength="200" autocomplete="off" placeholder="Misalnya kentang balado" value="${esc(s.detail)}">` : `<textarea id="detail" maxlength="200" placeholder="${lain ? "Misalnya siomay 1 porsi, saus kacang banyak" : "Misalnya 1 porsi, pedas sedang"}">${esc(s.detail)}</textarea>`}
 <label for="catatan">Catatan <small>Boleh kosong</small></label><input id="catatan" maxlength="150" autocomplete="off" placeholder="Misalnya sambal dipisah" value="${esc(s.catatan)}">
@@ -348,7 +354,7 @@ ${n > 9 ? `<input id="cari" type="search" autocomplete="off" enterkeyhint="searc
     const belanja = a => { const n = {}, bebas = []; a.forEach(x => { (x.items || []).forEach(i => n[i.nama] = (n[i.nama] || 0) + i.qty); if (x.detail || !x.items?.length) bebas.push(`${x.detail || "Belum ditulis"} (${x.nama})`); });
       return [...Object.entries(n).map(([m, q]) => `<p><span>${esc(m)}</span><span>${q}x</span></p>`), ...bebas.map(b => `<p><span>${esc(b)}</span></p>`)].join(""); };
     return ["Yang nitip", `<p class="polos">${S.runner ? `Dibeliin ${esc(S.runner)}${S.cara ? `, ${esc(S.cara)}` : ""}.` : "Belum ada yang beli."}</p>${setor}
-<details class="lipat" id="belanja"${aku ? " open" : ""}><summary><b>Daftar belanja<small>Semua pesanan dijumlah per tempat</small></b>${PANAH}</summary><div class="kr">${isi.map(([m, a]) => `<h3>${esc(pendek(m))}</h3>${belanja(a)}`).join("")}<small>Catatan tiap orang ada di Discord.</small></div></details>
+<details class="lipat" id="belanja"${aku ? " open" : ""}><summary><b>Daftar belanja<small>Semua pesanan dijumlah per tempat</small></b>${PANAH}</summary><div class="kr">${isi.map(([m, a]) => `<h3>${esc(pendek(m))}</h3>${belanja(a)}`).join("")}<small>Catatan tiap orang ada di Discord.</small></div></details>${giliran()}
 ${isi.map(([m, a]) => `${sub(pendek(m), m, `${a.length} orang`)}<div class="larik">${a.map(x => {
       const p = x.isi ?? x.text, teks = p.startsWith(m + ": ") ? p.slice(m.length + 2) : p === m ? "" : p, i = S.list.indexOf(x);
       return `<div class="br${x.me ? " on diam" : ""}"><div><span class="no"><b>${banyaknya(x.items || []) || 1}</b><em>item</em></span><span class="tx"><b>${esc(x.nama)}${x.me ? " (kamu)" : ""}</b><span>${esc(teks)}</span></span><span class="hg">${esc(x.harga_teks).replace(" + harga menyusul", "<small>+ menyusul</small>").replace("harga menyusul", "menyusul")}${x.status ? `<small>${STATUS[x.status]}</small>` : ""}${bisa && bisaDipesan(m) && !x.me && (x.items?.length || x.detail) ? `<br><button class="pil m" data-a="samain" data-i="${i}" data-nav aria-label="Samain dengan ${esc(x.nama)}">Samain</button>` : ""}</span></div></div>`; }).join("")}</div>`).join("")}`];
@@ -482,6 +488,7 @@ const A = {
   ubah: d => { const o = S.orders[d.i]; s.ubah = true; if (bisaDipesan(o.menu)) bukaTempat(o.menu, {...salinPesanan(o.menu, o.items), ...pisahCatatan(o.menu, o.catatan), detail: o.detail || ""}); else if (satu()) bukaTempat(S.menus[0].nama, {}); else ke("tempat"); },
   batal: d => { if (s.yakin === +d.i) return kirim(S.orders.length > 1 ? {menu: S.orders[d.i].menu, batal: true} : null); s.yakin = +d.i; s.baru = ""; gambar(); setTimeout(() => { if (s.yakin !== false && !s.sibuk) { s.yakin = false; if (s.layar === "nota") gambar(); } }, 4000); },
   samain: d => { const x = S.list[d.i]; bukaTempat(x.menu, {...salinPesanan(x.menu, x.items), detail: x.detail || ""}); toast(`Disamain dengan ${x.nama}. Cek dulu, lalu simpan.`); },
+  ulang: () => kirim({ulang: true}),
   salin: async d => { const r = S.tagihan.bayar[d.i]; toast(await salin(r.nomor.replace(/\D/g, "")) ? `Nomor ${r.bank} disalin.` : "Gagal menyalin. Tekan lama nomornya untuk menyalin."); },
 };
 async function kirim(order) {

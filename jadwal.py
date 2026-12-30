@@ -4,7 +4,7 @@ tidak mematikan yang lain. Yang gagal dicoba lagi dengan jeda makin lama, dan ad
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 import tagihan
 import titipan
@@ -12,6 +12,8 @@ import titipan
 log = logging.getLogger("nitip")
 JEDA_MAKS = 600
 SIMPAN_CADANGAN = 14
+PERINGATAN_PEMBELI = 20  # menit sebelum titipan ditutup
+JAM_ISI_HARGA = (time(13), time(15))
 
 
 def alasan_libur(bot, tgl: str) -> str | None:
@@ -44,6 +46,31 @@ async def buka(bot):
     await titipan.buka(bot, tgl, saluran, otomatis=True)
 
 
+async def belum_ada_pembeli(bot):
+    """Sekali sehari, menjelang tutup: kabari channel kalau masih ada titipan tanpa pembeli."""
+    kini, tgl = bot.sekarang(), bot.hari_ini()
+    h, kunci = bot.db.hari(tgl), f"tanpapembeli:{tgl}:"
+    sisa = datetime.combine(kini.date(), bot.atur.jam_tutup, kini.tzinfo) - kini
+    if not h or not h["buka"] or h["manual"] or not h["message_id"] or not timedelta(0) < sisa <= timedelta(minutes=PERINGATAN_PEMBELI):
+        return
+    if any(not p["pembeli_id"] for p in bot.db.pesanan_hari(tgl)) and not bot.db.ada_tanda(kunci):
+        await titipan.kabari_tanpa_pembeli(bot, tgl, -(-int(sisa.total_seconds()) // 60))
+        bot.db.pasang_tanda(kunci)
+
+
+async def isi_harga(bot):
+    """Pembeli yang belum mengirim tagihan diingatkan jam 13:00 dan 15:00. Titipan yang dibuka manual tidak punya jam, jadi dilewati."""
+    tgl, h = bot.hari_ini(), bot.db.hari(bot.hari_ini())
+    lewat = [j for j in JAM_ISI_HARGA if bot.sekarang().time() >= j]
+    if not lewat or not h or h["buka"] or h["manual"]:
+        return
+    for b in bot.db.semua_pembeli(tgl):
+        # PC baru nyala jam 15:30? Cukup satu pengingat. Ditandai dulu, supaya restart tidak mengirim dobel.
+        baru = [bot.db.pasang_tanda(f"isiharga:{tgl}:{b['user_id']}:{j:%H}") for j in lewat]
+        if baru[-1]:
+            await tagihan.ingatkan_isi_harga(bot, tgl, b["user_id"], len(lewat) > 1)
+
+
 async def kartu(bot):
     for tgl, pembeli in bot.db.kartu_tertunda():
         await tagihan.kartu(bot, tgl, pembeli)
@@ -51,7 +78,7 @@ async def kartu(bot):
 
 async def pengingat(bot):
     kini = bot.sekarang()
-    if kini.weekday() == 4 and kini.time() >= bot.atur.jam_pengingat:
+    if kini.weekday() == 4 and kini.time() >= bot.atur.jam_pengingat and not alasan_libur(bot, bot.hari_ini()):
         await tagihan.pengingat_mingguan(bot, bot.hari_ini())
 
 
@@ -73,7 +100,9 @@ async def cadangan(bot):
         lama.unlink()
 
 
-LANGKAH = [("pesan standby", titipan.pasang_panel), ("tutup titipan", tutup), ("buka titipan", buka), ("kartu tagihan", kartu),
+LANGKAH = [("pesan standby", titipan.pasang_panel), ("tutup titipan", tutup), ("buka titipan", buka),
+           ("peringatan pembeli", belum_ada_pembeli), ("pengingat isi harga", isi_harga), ("kartu tagihan", kartu),
+           ("DM daftar belanja", titipan.susulkan_belanja), ("DM tagihan", tagihan.susulkan_tagihan),
            ("pengingat Jumat", pengingat), ("rekap bulanan", bulanan), ("cadangan data", cadangan)]
 
 

@@ -4,6 +4,7 @@ import contextlib
 import io
 import logging
 from collections import Counter
+from datetime import date, timedelta
 
 import discord
 
@@ -17,6 +18,8 @@ CARA = {"jalan": ("🚶", "jalan beli"), "gofood": ("🟢", "pesan lewat GoFood"
 IKON = {"belum": "⏳", "menunggu": "🔎", "lunas": "✅"}
 Gaya = discord.ButtonStyle
 MAKS_BAGIAN = 6  # menu yang dapat bagian sendiri di kartu harian; Discord membatasi 40 komponen per pesan
+HARI_GILIRAN = 30  # giliran beli dihitung dari sekian hari terakhir
+MAKS_PORSI = 20  # sama dengan di web
 MAKS_HEADER = 8_000_000  # byte
 SUDAH_TUTUP = "Udah tutup. …Tapi tetap makan ya."
 
@@ -188,9 +191,21 @@ def hitung_menu(daftar: list[dict]) -> str:
     return " · ".join(f"{aman(m)} ×{n}" for m, n in Counter(p["menu"] for p in daftar).most_common())
 
 
-def teks_pembeli(h: dict, pembeli: list[dict], daftar: list[dict]) -> str:
+def giliran(bot, tgl: str) -> list[dict]:
+    """Siapa yang paling jarang beli belakangan ini, paling atas. Kosong kalau belum ada yang pernah beli."""
+    return bot.db.giliran((date.fromisoformat(tgl) - timedelta(days=HARI_GILIRAN)).isoformat())
+
+
+def giliran_hari_ini(bot, tgl: str, daftar: list[dict]) -> int | None:
+    """Saran pembeli dari orang yang nitip hari ini. None kalau yang nitip baru satu, atau belum ada riwayat untuk dibandingkan."""
+    urut, orang = [g["user_id"] for g in giliran(bot, tgl)], list(dict.fromkeys(p["user_id"] for p in daftar))
+    # Yang belum punya riwayat (baru pertama kali nitip) paling belakang.
+    return min(orang, key=lambda u: urut.index(u) if u in urut else len(urut)) if urut and len(orang) > 1 else None
+
+
+def teks_pembeli(h: dict, pembeli: list[dict], daftar: list[dict], saran: int | None = None) -> str:
     if not pembeli:
-        return "🛵 Yang beli: _belum ada, klik **Aku yang beli**_"
+        return "🛵 Yang beli: _belum ada, klik **Aku yang beli**_" + (f"\n-# Paling jarang beli: <@{saran}>" if saran and h["buka"] else "")
     baris = []
     for b in pembeli:
         emoji, cara = CARA.get(b["cara"], CARA["jalan"])
@@ -284,7 +299,7 @@ def kartu_harian(bot, h: dict) -> dict:
     kotak = ui.Container(accent_colour=warna_harian(h))
     if header:
         kotak.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{header[0].filename}", description="Titip makan siang")))
-    atas = f"### {judul_harian(h)}\n{status_harian(bot, h, daftar)}\n{potong(teks_pembeli(h, pembeli, daftar).splitlines(), 1000)}"
+    atas = f"### {judul_harian(h)}\n{status_harian(bot, h, daftar)}\n{potong(teks_pembeli(h, pembeli, daftar, giliran_hari_ini(bot, t, daftar)).splitlines(), 1000)}"
     kotak.add_item(ui.TextDisplay(atas)).add_item(ui.Separator())
 
     # Menu yang sudah dipilih pembeli ikut tampil walau belum ada yang nitip.
@@ -316,6 +331,7 @@ def kartu_harian(bot, h: dict) -> dict:
     beres = bool(daftar) and all(p["ditagih"] for p in daftar)
     kotak.add_item(ui.TextDisplay(bawah)).add_item(ui.ActionRow(
         tombol("Nitip / Ubah", "🍱", f"nitip:{t}", Gaya.success, not h["buka"]),
+        tombol("Kayak kemarin", "🔁", f"ulang:{t}", mati=not h["buka"]),
         tombol("Aku yang beli", "🛵", f"beli:{t}", Gaya.primary, beres),
         tombol("Tagihanku", "💵", "utang"),
         tombol("Siapa belum bayar", "💸", "belum")))
@@ -389,6 +405,7 @@ async def pasang_panel(bot) -> None:
         if cid != saluran.id:
             bot.db.hapus_panel(cid)
     bot.panel_siap, bot.panel_turun = True, False
+    await segarkan_harian(bot, bot.hari_ini())  # bot baru nyala, mungkin versi baru: tombol di pesan hari ini ikut diperbarui
 
 
 # ================= buka & tutup =================
@@ -452,18 +469,24 @@ async def kirim_rekap(bot, tgl: str) -> None:
                 continue
             await kirim_rekap_satu(bot, saluran, tgl, uid, isi)
             bot.db.pasang_tanda(kunci)
-        bot.db.tandai_rekap(tgl)
+        bot.db.tandai_rekap(tgl, list(dict.fromkeys([*(u for u, _ in kelompok if u), *(b["user_id"] for b in pembeli if b["klaim"])])))
         bot.panel_siap, bot.panel_turun = False, True  # jadwal memasangnya lagi di bawah rekap
-    for uid, _ in kelompok:
-        if uid:
-            await kirim_belanja(bot, tgl, uid)
-    dapat = {uid for uid, _ in kelompok}
-    for b in pembeli:
-        if b["klaim"] and b["user_id"] not in dapat:
-            menu = ", ".join("semua sisanya" if m == SISA else aman(m) for m in b["klaim"])
-            await bot.kirim_dm(b["user_id"], content=(
-                f"Titipan {tanggal_cantik(tgl)} udah tutup. Nggak ada titipan buat kamu "
-                f"(pilihanmu: **{menu}**), jadi nggak usah beli apa-apa. Istirahat aja~"))
+    await susulkan_belanja(bot)
+
+
+async def susulkan_belanja(bot) -> None:
+    """DM daftar belanja yang belum terkirim. Dipanggil setelah rekap, dan oleh jadwal kalau bot mati sebelum sempat mengirim."""
+    async with bot.kunci_dm:
+        for tgl, uid in bot.db.daftar_tanda("belanja:"):
+            b = bot.db.pembeli(tgl, int(uid))
+            if bot.db.pesanan_hari(tgl, int(uid)):
+                await kirim_belanja(bot, tgl, int(uid))
+            elif b and b["klaim"]:
+                menu = ", ".join("semua sisanya" if m == SISA else aman(m) for m in b["klaim"])
+                await bot.kirim_dm(int(uid), content=(
+                    f"Titipan {tanggal_cantik(tgl)} udah tutup. Nggak ada titipan buat kamu "
+                    f"(pilihanmu: **{menu}**), jadi nggak usah beli apa-apa. Istirahat aja~"))
+            bot.db.hapus_tanda(f"belanja:{tgl}:{uid}")
 
 
 def sapa_pembeli(jumlah: int) -> str:
@@ -484,6 +507,21 @@ async def kirim_rekap_satu(bot, saluran, tgl: str, uid: int | None, daftar: list
         await saluran.send(sapa if no == 0 else None, **({"view": view} if akhir else {}),
                            embed=discord.Embed(title=f"{judul} — {tanggal_cantik(tgl)}", color=warna, description=isi),
                            allowed_mentions=discord.AllowedMentions(users=True))
+
+
+async def kabari_tanpa_pembeli(bot, tgl: str, menit: int) -> None:
+    """Menjelang tutup, di channel nitip. Yang dipanggil cuma orang yang titipannya belum ada pembelinya."""
+    saluran = bot.saluran(bot.atur.channel_nitip)
+    if saluran is None:
+        raise RuntimeError(f"Channel {bot.atur.channel_nitip} tidak ketemu")
+    kosong = [p for p in bot.db.pesanan_hari(tgl) if not p["pembeli_id"]]
+    orang = list(dict.fromkeys(p["user_id"] for p in kosong))
+    sebut = potong([f"<@{u}>" for u in orang], 1000).replace("\n", " ")
+    saran = giliran_hari_ini(bot, tgl, kosong)
+    await saluran.send(f"{sebut}\n🛵 {menit} menit lagi tutup, tapi **{len(kosong)} titipan** belum ada yang beli: {potong([hitung_menu(kosong)], 700)}\n"
+                       + (f"Paling jarang beli: <@{saran}>. Bisa hari ini? " if saran else "Ada yang bisa? ") + "Jangan sampai ada yang nggak makan.",
+                       allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(u) for u in orang]), nonce=f"pembeli-{tgl}",
+                       view=wadah(tombol("Aku yang beli", "🛵", f"beli:{tgl}", Gaya.primary)))
 
 
 async def kabari_kosong(bot, tgl: str) -> None:
@@ -553,6 +591,28 @@ def pisah_catatan(opsi: list[dict], teks: str) -> tuple[dict[str, str], str]:
     return pilih, "; ".join(sisa)
 
 
+def satukan_catatan(per_tempat: dict[str, str]) -> str:
+    """Satu kolom catatan untuk beberapa tempat. Kalau isinya beda, tiap bagian diawali nama tempatnya."""
+    if len(set(per_tempat.values())) == 1:
+        return next(iter(per_tempat.values()))
+    return "; ".join(f"{t}: {c}" for t, c in per_tempat.items() if c)
+
+
+def bagi_catatan(tempat: list[str], teks: str) -> dict[str, str]:
+    """Kebalikan satukan_catatan(). Nama tempat boleh disingkat ('Bunkan: pedas'). Yang tanpa nama tempat berlaku untuk semuanya."""
+    hasil, untuk = {t: [] for t in tempat}, tempat
+    for bagian in filter(None, map(str.strip, teks.split(";"))):
+        depan, titik_dua, sisa = bagian.partition(":")
+        kata = set(depan.lower().split())
+        cocok = [t for t in tempat if t.lower() == depan.strip().lower()] or [
+            t for t in tempat if kata and len(depan.strip()) > 3 and kata <= set(t.lower().split())]
+        if titik_dua and len(cocok) == 1:
+            untuk, bagian = cocok, sisa.strip()
+        for t in untuk if bagian else ():
+            hasil[t].append(bagian)
+    return {t: "; ".join(x) for t, x in hasil.items()}
+
+
 def berlaku(opsi: dict, nama: list[str]) -> bool:
     """Pilihan seperti jenis sambel kadang hanya untuk menu tertentu."""
     return not opsi["hanya"] or any(h.lower() in n.lower() for h in opsi["hanya"] for n in nama)
@@ -600,16 +660,16 @@ class FormNitip(Form):
             if lama:
                 atas.append(f"Titipanmu sekarang: **{aman(isi_semua(lama))}**" + (", nanti diganti yang ini." if hilang else ""))
             if link and menu:
-                atas.append(f"🌐 Mau lebih dari 1 porsi? [Buka menu lengkap]({link})")
+                atas.append(f"Mau lebih dari 1 porsi? Atur jumlahnya setelah ini, atau [buka menu lengkap]({link}).")
             if atas:
                 self.add_item(ui.TextDisplay("\n".join(atas)))
 
-        self.pilih, self.opsi, self.ketik, catatan = [], [], {}, []
+        self.pilih, self.opsi, self.ketik, catatan = [], [], {}, dict.fromkeys(tempat, "")
         dipilih = {}
         for t, p in punya.items():
             dipilih[t], sisa = pisah_catatan(bot.atur.pilihan.get(t, []) if any(k[0] == "opsi" for k in susunan) else [], p["catatan"])
             # Yang dulu diketik ikut ke catatan kalau tidak ada kolomnya, supaya tetap bisa diubah.
-            catatan += [sisa, p["detail"] if self.harga[t] else ""]
+            catatan[t] = "; ".join(filter(None, [sisa, p["detail"] if self.harga[t] else ""]))
         for jenis, t, *isi in susunan:
             if jenis == "menu":
                 kategori, daftar = isi
@@ -634,26 +694,80 @@ class FormNitip(Form):
                 s = self.ketik[t] = ui.TextInput(required=t == "Lain-lain" and not banyak, max_length=200, placeholder="contoh: siomay depan kantor, 1 porsi",
                                                  default=punya[t]["detail"] or None if t in punya else None)
                 self.add_item(ui.Label(text=f"{t}: mau nitip apa?"[-45:] if banyak else "Mau nitip apa?", component=s))
-        catatan = rapi("; ".join(dict.fromkeys(filter(None, catatan))), 150)
-        self.catatan = ui.TextInput(required=False, max_length=150, default=catatan or None, placeholder="contoh: pedas, tanpa sayur")
+        maks = 1000 if banyak else 250
+        self.catatan = ui.TextInput(required=False, max_length=maks, default=rapi(satukan_catatan(catatan), maks) or None, placeholder=(
+            f"Beda tiap tempat? {tempat[0][:25]}: pedas; {tempat[1][:25]}: tanpa es" if banyak else "contoh: pedas, tanpa sayur"))
         self.add_item(ui.Label(text="Catatan (opsional)", component=self.catatan, description=(
             f"Titipanmu di {', '.join(p['menu'] for p in hilang)} nanti diganti yang ini."[:100] if hilang and len(susunan) == 4 else None)))
 
     async def on_submit(self, i: discord.Interaction):
-        semua = []
+        semua, catatan = [], rapi(self.catatan.value, 1000)
+        catatan = bagi_catatan(self.tempat, catatan) if len(self.tempat) > 1 else {self.tempat[0]: catatan}
         for t in self.tempat:
             nama = [n for x, s in self.pilih if x == t for n in s.values]
             detail = rapi(self.ketik[t].value, 200) if t in self.ketik else ""
             if not nama and not detail and (self.harga[t] or len(self.tempat) > 1):
                 continue
             opsi = [f"{o['nama']}: {s.values[0]}" for x, o, s in self.opsi if x == t and s.values and berlaku(o, nama)]
-            semua.append({"menu": t, "detail": detail, "catatan": "; ".join(filter(None, [*opsi, rapi(self.catatan.value, 150)])), "item": [
+            semua.append({"menu": t, "detail": detail, "catatan": rapi("; ".join(filter(None, [*opsi, catatan[t]])), 250), "item": [
                 {"nama": n, "qty": self.lama[t].get(n, {}).get("qty", 1), "harga": self.harga[t][n]} for n in nama]
                 + [x for n, x in self.lama[t].items() if n not in self.harga[t]]})  # yang tidak muat di popup tidak ikut hilang
         if not semua:
             return await balas(i, "Pilih minimal satu menu dulu ya." + (
                 " Kalau tidak ada di daftar, pakai **Lain-lain**." if "Lain-lain" in tempat_boleh(i.client, self.tgl)[0] else ""))
         await simpan_form(i, self.tgl, semua, self.sisakan, self.ganti)
+
+
+def semua_item(milik: list[dict]) -> list[tuple[str, dict]]:
+    return [(p["menu"], x) for p in milik for x in p["item"]]
+
+
+def tombol_porsi(tgl: str, milik: list[dict]) -> list[discord.ui.Button]:
+    """Satu popup muat 5 menu, jadi pesanan yang panjang dapat beberapa tombol."""
+    n = len(semua_item(milik))
+    return [tombol("Atur jumlah" + (f" ({a + 1}-{min(a + 5, n)})" if n > 5 else ""), "🔢", f"porsi:{tgl}:{a}") for a in range(0, min(n, 20), 5)]
+
+
+def isi_tercatat(bot, tgl: str, uid: int, awalan: str) -> tuple[str, discord.ui.View | None]:
+    """Pesanannya sekarang, dengan tombol jumlah porsi."""
+    milik = bot.db.pesanan_orang(tgl, uid)
+    teks = awalan + "".join(
+        f"\n> {aman(isi_pesanan(p))} · {teks_harga(p)}" + (f"\n> Catatan: {aman(p['catatan'])}" if p["catatan"] else "") for p in milik)
+    isi, link = tombol_porsi(tgl, milik), bot.link_web(uid, tgl)
+    if isi and link:
+        isi.append(discord.ui.Button(label="Buka di web", emoji="🌐", url=link))
+    return teks, wadah(*isi) if isi else None
+
+
+class FormPorsi(Form):
+    def __init__(self, tgl: str, milik: list[dict], mulai: int):
+        super().__init__(title="🔢 Mau berapa porsi?")
+        self.tgl, self.kolom = tgl, []
+        for menu, x in semua_item(milik)[mulai:mulai + 5]:
+            s = discord.ui.Select(options=[discord.SelectOption(label=f"{n} porsi", value=str(n), description=rupiah(n * x["harga"]),
+                                                                default=n == x["qty"]) for n in range(1, MAKS_PORSI + 1)])
+            self.kolom.append((menu, x["nama"], s))
+            self.add_item(discord.ui.Label(text=x["nama"][:45], component=s, description=menu if len(milik) > 1 else None))
+
+    async def on_submit(self, i: discord.Interaction):
+        bot, uid = i.client, i.user.id
+        if not bot.db.ubah_jumlah(self.tgl, uid, {(m, n): int(s.values[0]) for m, n, s in self.kolom if s.values}):
+            return await i.response.edit_message(content=SUDAH_TUTUP, view=None)
+        teks, view = isi_tercatat(bot, self.tgl, uid, "Oke, jumlahnya kuubah~")
+        await i.response.edit_message(content=teks, view=view)
+        await segarkan_harian(bot, self.tgl)
+
+
+async def aksi_porsi(i: discord.Interaction, isi: str):
+    """isi = tanggal:urutan menu pertama di popupnya."""
+    bot, (tgl, _, mulai) = i.client, isi.partition(":")
+    milik, h = bot.db.pesanan_orang(tgl, i.user.id), bot.db.hari(tgl)
+    if not h or not h["buka"]:
+        return await i.response.edit_message(content=SUDAH_TUTUP, view=None)
+    if len(semua_item(milik)) <= int(mulai):  # pesanannya sudah diubah atau dibatalkan
+        teks, view = isi_tempat(bot, tgl, i.user.id)
+        return await i.response.edit_message(content=teks, view=view)
+    await i.response.send_modal(FormPorsi(tgl, milik, int(mulai)))
 
 
 async def simpan_form(i, tgl: str, semua: list[dict], sisakan: list[str], ganti: bool):
@@ -667,11 +781,7 @@ async def simpan_form(i, tgl: str, semua: list[dict], sisakan: list[str], ganti:
         return await balas(i, f"{belinya_di(boleh)} Klik **Nitip** lagi ya, yang tadi belum kucatat.")
     if not bot.db.simpan_pesanan(tgl, uid, semua, bot.sekarang().isoformat(), sisakan):
         return await balas(i, SUDAH_TUTUP)
-    baru = bot.db.pesanan_orang(tgl, uid)
-    teks = f"Hm. {'Kuubah' if lama else 'Kucatat'}~ Nanti makannya jangan ditunda." + "".join(
-        f"\n> {aman(isi_pesanan(p))} · {teks_harga(p)}" + (f"\n> Catatan: {aman(p['catatan'])}" if p["catatan"] else "") for p in baru)
-    link = bot.link_web(uid, tgl) if any(p["item"] for p in baru) else None
-    view = wadah(discord.ui.Button(label="Ubah jumlahnya di web", emoji="🌐", url=link)) if link else None
+    teks, view = isi_tercatat(bot, tgl, uid, f"Hm. {'Kuubah' if lama else 'Kucatat'}~ Nanti makannya jangan ditunda.")
     if ganti:
         await i.response.edit_message(content=teks, view=view)
     else:
@@ -779,12 +889,15 @@ def isi_tempat(bot, tgl: str, uid: int) -> tuple[str, discord.ui.View]:
                                  else ringkas_harga(bot.atur.katalog.get(nama, {}))) for emoji, nama in semua_tempat(bot) if nama in boleh]))
     ket = f"{belinya_di(boleh)}{' Boleh pesan dari semuanya, pilih satu-satu.' if not langsung else ''}\n" if batas else ""
     if not milik:
+        if not langsung and (lalu := pesanan_lalu(bot, tgl, uid)) and lalu["semua"]:
+            isi.append(tombol(f"Kayak {lalu['kapan']}", "🔁", f"ulang:{tgl}:sini"))
         return f"🍱 **Mau makan apa?** {ket or 'Pilih tempatnya, nanti menunya muncul.'}".strip(), wadah(*isi)
     bisa = [p["menu"] for p in milik if p["menu"] in boleh]
     if langsung:
         isi.append(tombol("Ubah menunya" if bisa else "Ganti menunya", "✏️", f"tempat:{tgl}:{boleh[0]}", Gaya.success))
     else:
         isi += [tombol("Ubah menunya" if len(bisa) == 1 else f"Ubah {m}", "✏️", f"tempat:{tgl}:{m}", Gaya.success) for m in bisa[:6]]
+    isi += tombol_porsi(tgl, milik)
     if len(milik) > 1:
         isi += [tombol(f"Batal {p['menu']}", "🗑️", f"batal:{tgl}:{p['menu']}") for p in milik[:6]]
     isi.append(tombol("Batal semua" if len(milik) > 1 else "Batal nitip", "🗑️", f"batal:{tgl}"))
@@ -807,6 +920,77 @@ async def aksi_nitip(i: discord.Interaction, isi: str):
     if menu in boleh or sekaligus(bot, boleh, batas) and not bot.db.pesanan(tgl, i.user.id):
         return await i.response.send_modal(form_nitip(bot, tgl, i.user.id, menu))
     await balas(i, *isi_tempat(bot, tgl, i.user.id))
+
+
+def pesanan_lalu(bot, tgl: str, uid: int) -> dict | None:
+    """
+    Pesanan terakhir orang ini, disesuaikan dengan hari ini: harga sekarang, dan hanya tempat yang bisa dititipi.
+    {kapan, semua: [siap disimpan], asli: [pesanan lama], hilang: [menu yang sudah tidak ada]}. None kalau belum pernah nitip.
+    """
+    asli, boleh = bot.db.pesanan_terakhir(tgl, uid), tempat_boleh(bot, tgl)[0]
+    if not asli:
+        return None
+    lama, semua, hilang = asli[0]["tgl"], [], []
+    for p in asli:
+        if p["menu"] not in boleh:
+            continue
+        harga = {n: h for grup in bot.atur.katalog.get(p["menu"], {}).values() for n, h in grup}
+        item = [{"nama": x["nama"], "qty": x["qty"], "harga": harga[x["nama"]]} for x in p["item"] if x["nama"] in harga]
+        hilang += [x["nama"] for x in p["item"] if x["nama"] not in harga]
+        if item or p["detail"] or not harga and not p["item"]:
+            semua.append({k: p[k] for k in ("menu", "detail", "resto", "catatan")} | {"item": item})
+    kemarin = date.fromisoformat(tgl) - date.fromisoformat(lama) == timedelta(days=1)
+    return {"kapan": "kemarin" if kemarin else tanggal_cantik(lama), "semua": semua, "asli": asli, "hilang": hilang}
+
+
+def alasan_ulang(bot, tgl: str, lalu: dict | None) -> str:
+    """Kenapa pesanan terakhirnya tidak bisa diulang."""
+    if not lalu:
+        return "Kamu belum pernah nitip, jadi belum ada yang bisa kuulang."
+    boleh, batas = tempat_boleh(bot, tgl)
+    ada = [n for _, n in semua_tempat(bot)]
+    if not any(p["menu"] in ada for p in lalu["asli"]):
+        kenapa = "Tempatnya udah nggak ada di daftar."
+    elif batas and not any(p["menu"] in boleh for p in lalu["asli"]):
+        kenapa = f"Hari ini belinya di {', '.join(boleh)}."
+    else:
+        kenapa = "Menunya udah nggak ada di daftar."
+    return f"Pesananmu {lalu['kapan']}: {isi_semua(lalu['asli'])}. {kenapa}"
+
+
+async def aksi_ulang(i: discord.Interaction, isi: str):
+    """Kayak kemarin: pesanan terakhir langsung dicatat. isi = tanggal, atau tanggal:sini kalau jawabannya menggantikan pesannya."""
+    bot, uid, (tgl, _, sini) = i.client, i.user.id, isi.partition(":")
+
+    async def jawab(teks, view=None):
+        await (i.response.edit_message(content=teks, view=view) if sini else balas(i, teks, view))
+    h = bot.db.hari(tgl)
+    if not h or not h["buka"]:
+        return await jawab(SUDAH_TUTUP)
+    if bot.db.pesanan(tgl, uid):  # klik dobel, atau sudah nitip yang lain
+        return await jawab(*isi_tempat(bot, tgl, uid))
+    lalu = pesanan_lalu(bot, tgl, uid)
+    if not lalu or not lalu["semua"]:
+        return await jawab(aman(alasan_ulang(bot, tgl, lalu)) + "\nKlik **Nitip** buat pilih yang lain ya.")
+    bot.db.catat_nama(uid, i.user.display_name)
+    if not bot.db.simpan_pesanan(tgl, uid, lalu["semua"], bot.sekarang().isoformat()):
+        return await jawab(SUDAH_TUTUP)
+    kurang = f"\n⚠️ Udah nggak ada di daftar, jadi nggak ikut: {aman(', '.join(lalu['hilang']))}" if lalu["hilang"] else ""
+    if luar := [p["menu"] for p in lalu["asli"] if p["menu"] not in tempat_boleh(bot, tgl)[0]]:
+        kurang += f"\n⚠️ Hari ini nggak ada yang ke {aman(', '.join(luar))}, jadi yang itu nggak ikut."
+    teks, view = isi_tercatat(bot, tgl, uid, f"Kucatat, kayak {lalu['kapan']}~{kurang}")
+    await jawab(teks, wadah(*(view.children if view else []), tombol("Batal nitip", "🗑️", f"batal:{tgl}")))
+    await segarkan_harian(bot, tgl)
+
+
+async def aksi_giliran(i: discord.Interaction):
+    """Perintah /giliran."""
+    daftar = giliran(i.client, i.client.hari_ini())
+    if not daftar:
+        return await balas(i, "Belum ada yang pernah beliin orang lain, jadi belum ada gilirannya.")
+    await balas(i, f"🛵 **Giliran beli** ({HARI_GILIRAN} hari terakhir)\n" + potong(
+        [f"{no}. <@{g['user_id']}> · beli **{g['beli']}x**, nitip {g['nitip']}x" for no, g in enumerate(daftar, 1)], 1700)
+        + "\n-# Paling atas yang paling jarang beli. Cuma saran, siapa aja boleh beli.")
 
 
 async def aksi_tempat(i: discord.Interaction, isi: str):
@@ -851,6 +1035,9 @@ def di_luar(bot, tgl: str) -> list[dict]:
 async def kabari_di_luar(bot, tgl: str) -> None:
     """DM sekali per titipan. Pesanannya tidak dihapus."""
     boleh = tempat_boleh(bot, tgl)[0]
+    for p in bot.db.pesanan_hari(tgl):
+        if p["pembeli_id"]:  # sudah ada yang beli. Kalau nanti dilepas lagi, orangnya perlu dikabari lagi
+            bot.db.hapus_tanda(f"luar:{tgl}:{p['user_id']}:{p['menu']}")
     for p in di_luar(bot, tgl):
         if bot.db.pasang_tanda(f"luar:{tgl}:{p['user_id']}:{p['menu']}"):
             await bot.kirim_dm(p["user_id"], content=(
@@ -934,7 +1121,8 @@ async def setelah_ambil(i: discord.Interaction, tgl: str, catatan: str = ""):
     h, aku = bot.db.hari(tgl), bot.db.pembeli(tgl, uid)
     if not aku:
         await i.response.edit_message(content=(catatan + "Kamu belum mengambil titipan apa-apa.").strip(), view=None)
-        return await segarkan_harian(bot, tgl)
+        await segarkan_harian(bot, tgl)
+        return await kabari_di_luar(bot, tgl) if h["buka"] else None
     milikku = bot.db.pesanan_hari(tgl, uid)
     menu = ", ".join("semua sisanya" if m == SISA else aman(m) for m in aku["klaim"]) if h["buka"] else hitung_menu(milikku)
     teks = f"{catatan}✅ **Kucatat~** Kamu beliin **{menu}**.\n"
@@ -967,7 +1155,7 @@ async def aksi_ambil(i: discord.Interaction, tgl: str):
         bot.db.lepas(tgl, i.user.id)
         await i.response.edit_message(content="Oke, kamu nggak jadi yang beli. Nggak apa-apa~", view=None)
         await segarkan_harian(bot, tgl)
-        return await kabari_kosong(bot, tgl)
+        return await (kabari_di_luar if bot.db.hari(tgl)["buka"] else kabari_kosong)(bot, tgl)
     keduluan = bot.db.ambil_menu(tgl, i.user.id, [n.removeprefix("m:") for n in nilai])
     catatan = ("⚠️ Keduluan orang lain: " + ", ".join("sisanya" if m == SISA else aman(m) for m in keduluan) + "\n") if keduluan else ""
     await setelah_ambil(i, tgl, catatan)

@@ -4,19 +4,23 @@ import asyncio
 import contextlib
 import io
 import json
+import logging
 import re
 import shutil
 import sqlite3
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from palsu import CONTOH, Dunia, Gambar, Interaksi, discord, galat, kolom_form, semua_komponen, teks_kartu, tombol_di
 
 from aiohttp import ClientSession, web as aioweb
 
+import bot as inti
 import impor_menu
 import jadwal
+import menu
 import tagihan
 import titipan
 import web
@@ -233,7 +237,7 @@ class TesPopup(Kasus):
         d = self.d
         d.bot.alamat_web = "http://contoh"
         self.assertIn("http://contoh/?t=", (await self.buka(1, "Warteg"))[0].children[0].content)
-        self.assertEqual(semua_komponen((await d.nitip(1, "Warteg")).jawaban[-1])[-1]["label"], "Ubah jumlahnya di web")
+        self.assertEqual(semua_komponen((await d.nitip(1, "Warteg")).jawaban[-1])[-1]["label"], "Buka di web")
         self.assertFalse(semua_komponen((await d.nitip(1, "Bakso")).jawaban[-1]))  # Bakso contoh tidak punya daftar menu
 
     async def test_menu_asli_muat_di_popup(self):
@@ -356,7 +360,7 @@ class TesTempatPembeli(Kasus):
         self.assertEqual(self.isi_db(1), {self.B: (["Nasi Geprek Dada", "Es Teh Manis"], "Jenis sambel: Teri; Cara sambel: Dicampur; tanpa timun", 11)})
         # Ubah: pilihan lama terisi. Tanpa geprek, sambelnya tidak ikut dicatat.
         i = await d.klik(1, f"nitip:{t}")
-        self.assertEqual(set(tombol_di(i.jawaban[-1])), {"Ubah menunya", "Batal nitip"})
+        self.assertEqual(set(tombol_di(i.jawaban[-1])), {"Ubah menunya", "Atur jumlah", "Batal nitip"})
         f = (await d.klik(1, tombol_di(i.jawaban[-1])["Ubah menunya"])).form
         k = kolom_form(f)
         self.assertEqual(([o.value for s in k[:4] for o in s.options if o.default], k[4].default),
@@ -453,7 +457,7 @@ class TesTempatPembeli(Kasus):
         self.assertEqual([(m, x[1]) for m, x in self.isi_db(1).items()], [(self.B, ""), (self.M, "Gula: 50%")])  # yang pertama tidak hilang
         i = await d.klik(1, f"nitip:{t}")
         tb = tombol_di(i.jawaban[-1])
-        self.assertEqual(set(tb), {"Ubah Geprek Bunkan", "Ubah Mixue", "Batal Geprek Bunkan", "Batal Mixue", "Batal semua"})
+        self.assertEqual(set(tb), {"Ubah Geprek Bunkan", "Ubah Mixue", "Atur jumlah", "Batal Geprek Bunkan", "Batal Mixue", "Batal semua"})
         await d.klik(1, tb["Batal Geprek Bunkan"])
         self.assertEqual(list(self.isi_db(1)), [self.M])
         await d.klik(1, f"batal:{t}")
@@ -479,6 +483,45 @@ class TesTempatPembeli(Kasus):
         await d.isi(1, f, ["Nasi Geprek Dada"], [], [], [], "")
         self.assertEqual({m: x[2] for m, x in self.isi_db(1).items()}, {self.B: 11})
 
+    async def test_pembeli_batal_penitipnya_dikabari(self):
+        d, t = self.d, self.T
+        await d.nitip(1, self.B); await d.nitip(2, self.N)
+        await self.beli(11, self.B); await self.beli(12, self.N)
+        self.assertFalse(d.dm(1).pesan)
+        n = len(d.dm(2).pesan)
+        await d.klik(11, f"ambil:{t}", "batal")
+        self.assertIn("belinya di **Nescafe**", d.dm(1).akhir["content"])
+        self.assertEqual(len(d.dm(2).pesan), n)  # yang pembelinya masih ada tidak diganggu
+        # Sempat ada yang beli lagi, lalu batal lagi: dikabari lagi.
+        await self.beli(11, self.B); await d.klik(11, f"ambil:{t}", "batal")
+        self.assertEqual(len(d.dm(1).pesan), 2)
+
+    async def test_catatan_tiap_tempat_tidak_kecampur(self):
+        d, t = self.d, self.T
+        await self.beli(11, self.B, self.N)
+        async def pesan(catatan):
+            f = (await d.klik(1, f"tempat:{t}:{self.B}")).form
+            await d.isi(1, f, ["Nasi Geprek Dada"], [], [], [self.kopi], f.catatan.default or "" if catatan is None else catatan)
+            return [x[1] for x in self.isi_db(1).values()]
+        self.assertEqual(await pesan("bunkan: tanpa timun; pedas; Nescafe: es sedikit"), ["tanpa timun; pedas", "es sedikit"])
+        self.assertEqual(await pesan(None), ["tanpa timun; pedas", "es sedikit"])  # dibuka lalu disimpan lagi
+        self.assertEqual(await pesan("dipisah; Nescafe: es sedikit"), ["dipisah", "dipisah; es sedikit"])
+        self.assertEqual(await pesan("Nescafe: tanpa gula"), ["", "tanpa gula"])
+        self.assertEqual(await pesan(None), ["", "tanpa gula"])
+        self.assertEqual(await pesan("sambel: banyak"), ["sambel: banyak"] * 2)
+        self.assertEqual(await pesan(None), ["sambel: banyak"] * 2)
+
+    async def test_catatan_panjang_tidak_terpotong(self):
+        d, t = self.d, self.T
+        await self.beli(11, self.B, self.N)
+        panjang = {self.B: "a" * 240, self.N: "b" * 240}
+        d.db.catat_nama(1, "A")
+        d.db.simpan_pesanan(t, 1, [{"menu": m, "catatan": c, "item": [{"nama": n, "qty": 1, "harga": 1}]} for (m, c), n in zip(
+            panjang.items(), ("Nasi Geprek Dada", self.kopi))], "x")
+        f = (await d.klik(1, f"tempat:{t}:{self.B}")).form
+        await d.isi(1, f, ["Nasi Geprek Dada"], [], [], [self.kopi], f.catatan.default)
+        self.assertEqual({m: x[1] for m, x in self.isi_db(1).items()}, panjang)
+
     async def test_kembali_ke_semua_tempat(self):
         d, t = self.d, self.T
         await self.beli(11, self.B)
@@ -503,6 +546,103 @@ class TesTempatPembeli(Kasus):
                     self.assertTrue(i.form, a)
                 if not i.form:
                     self.assertTrue((await d.klik(1, f"tempat:{t}", b)).form)
+
+
+class TesKayakKemarin(Kasus):
+    T, B, N, M = TesTempatPembeli.T, TesTempatPembeli.B, TesTempatPembeli.N, TesTempatPembeli.M
+    asyncSetUp = TesTempatPembeli.asyncSetUp
+    beli, isi_db = TesTempatPembeli.beli, TesTempatPembeli.isi_db
+
+    def lama(self, uid, *isi, tgl="2026-12-22", pembeli=None):
+        """Pesanan di hari yang sudah lewat."""
+        db = self.d.db
+        db.catat_nama(uid, f"Orang{uid}")
+        db.buka_hari(tgl, False)
+        assert db.simpan_pesanan(tgl, uid, [{"menu": m, "item": [{"nama": n, "qty": q, "harga": 1} for n, q in item], "catatan": c} for m, item, c in isi], "x")
+        db.tutup_hari(tgl); db.tandai_rekap(tgl)
+        if pembeli:
+            db.ambil_menu(tgl, pembeli, ["*"])
+
+    async def test_sekali_klik(self):
+        d, t = self.d, self.T
+        self.lama(1, (self.B, [("Nasi Geprek Dada", 2)], "Jenis sambel: Bawang"))
+        i = await d.klik(1, tombol_di(d.umum.akhir)["Kayak kemarin"])
+        self.assertIn("kayak kemarin~", i.teks)
+        self.assertEqual(self.isi_db(1), {self.B: (["Nasi Geprek Dada"], "Jenis sambel: Bawang", None)})
+        x = d.db.pesanan(t, 1)["item"][0]
+        harga = dict(h for g in d.atur.katalog[self.B].values() for h in g)["Nasi Geprek Dada"]
+        self.assertEqual((x["qty"], x["harga"]), (2, harga))  # harga sekarang, bukan yang lama
+        self.assertIn("Atur jumlah", tombol_di(i.jawaban[-1]))
+        self.assertIn("Titipanmu sekarang", (await d.klik(1, f"ulang:{t}")).teks)  # klik dobel tidak mengubah apa-apa
+        self.assertEqual(len(d.db.pesanan_hari(t)), 1)
+        await d.klik(1, tombol_di(i.jawaban[-1])["Batal nitip"])
+        self.assertFalse(d.db.pesanan_hari(t))
+
+    async def test_disesuaikan_dengan_hari_ini(self):
+        d, t = self.d, self.T
+        self.lama(1, (self.B, [("Nasi Geprek Dada", 1), ("Sudah Hilang", 1)], ""), (self.M, [("Apa Aja", 1)], ""), tgl="2026-12-18")
+        await self.beli(11, self.B)
+        i = await d.klik(1, f"ulang:{t}")
+        self.assertIn("kayak Jumat, 18 Des", i.teks)
+        self.assertIn("Sudah Hilang", i.teks)
+        self.assertIn("nggak ada yang ke Mixue", i.teks)
+        self.assertEqual(self.isi_db(1), {self.B: (["Nasi Geprek Dada"], "", 11)})
+
+    async def test_tidak_bisa_diulang(self):
+        d, t = self.d, self.T
+        self.assertIn("belum pernah nitip", (await d.klik(1, f"ulang:{t}")).teks)
+        self.lama(1, (self.B, [("Nasi Geprek Dada", 1)], ""))
+        self.lama(2, (self.B, [("Sudah Hilang", 1)], ""), tgl="2026-12-21")
+        self.assertIn("udah nggak ada di daftar", (await d.klik(2, f"ulang:{t}")).teks)
+        self.lama(4, ("Tempat Lama", [("Rendang", 1)], ""))
+        self.assertIn("Tempatnya udah nggak ada", (await d.klik(4, f"ulang:{t}")).teks)
+        await self.beli(11, self.M)
+        self.assertIn("Hari ini belinya di Mixue", (await d.klik(1, f"ulang:{t}")).teks)
+        self.assertFalse(d.db.pesanan_hari(t))
+        d.db.tutup_hari(t)
+        self.assertIn("Udah tutup", (await d.klik(1, f"ulang:{t}")).teks)
+
+    async def test_pesan_hari_ini_diperbarui_saat_bot_nyala(self):
+        d = self.d
+        d.umum.akhir["view"] = None  # pesan dari versi lama, belum ada tombolnya
+        d.nyalakan(); d.bot.panel_siap = False
+        await d.detak()
+        self.assertEqual(sum(bool(p.isi.get("view")) and "Aku yang beli" in tombol_di(p.isi) for p in d.umum.pesan.values()), 2)  # pesan hari ini dan standby
+        self.assertTrue(any("Kayak kemarin" in tombol_di(p.isi) for p in d.umum.pesan.values() if p.isi.get("view")))
+
+    async def test_tombol_di_pilihan_tempat(self):
+        d, t = self.d, self.T
+        self.assertNotIn("Kayak kemarin", tombol_di((await d.klik(1, f"nitip:{t}")).jawaban[-1]))
+        self.lama(1, (self.B, [("Nasi Geprek Dada", 1)], ""))
+        await d.klik(1, tombol_di((await d.klik(1, f"nitip:{t}")).jawaban[-1])["Kayak kemarin"])
+        self.assertIn(self.B, self.isi_db(1))
+
+    async def test_giliran(self):
+        d, t = self.d, self.T
+        async def perintah():
+            i = Interaksi(d, 1)
+            await d.bot.tree.get_command("giliran").callback(i)
+            return i.teks
+        self.assertIn("Belum ada yang pernah", await perintah())
+        isi = (self.B, [("Nasi Geprek Dada", 1)], "")
+        for u in (1, 2, 3):
+            self.lama(u, isi, tgl="2026-12-22"); self.lama(u, isi, tgl="2026-12-21")
+        self.lama(3, isi, tgl="2026-12-18")
+        d.db.ambil_menu("2026-12-22", 1, ["*"]); d.db.ambil_menu("2026-12-21", 1, ["*"]); d.db.ambil_menu("2026-12-18", 2, ["*"])
+        self.lama(9, isi, tgl="2026-10-01"); d.db.ambil_menu("2026-10-01", 3, ["*"])  # sudah terlalu lama
+        urut = [(g["user_id"], g["beli"], g["nitip"]) for g in titipan.giliran(d.bot, t)]
+        self.assertEqual(urut, [(3, 0, 3), (2, 1, 2), (1, 2, 0)])
+        teks = await perintah()
+        self.assertIn("1. <@3> · beli **0x**, nitip 3x", teks)
+        await d.klik(1, f"ulang:{t}")
+        self.assertNotIn("Paling jarang beli", teks_kartu(d.umum.akhir))  # baru satu orang
+        await d.klik(2, f"ulang:{t}")
+        self.assertIn("Paling jarang beli: <@2>", teks_kartu(d.umum.akhir))
+        d.jam(11, 25); await d.detak()
+        self.assertIn("Paling jarang beli: <@2>", d.umum.akhir["content"])
+        await self.beli(1, self.B)
+        d.db.catat_nama(5, "Baru"); d.db.simpan_pesanan(t, 5, {"menu": self.B, "detail": "1"}, "x")
+        self.assertEqual(titipan.giliran_hari_ini(d.bot, t, d.db.pesanan_hari(t)), 2)  # yang baru pertama nitip tidak langsung disuruh
 
 
 class TesPanel(Kasus):
@@ -662,6 +802,168 @@ class TesTagihan(Kasus):
         d.db.ajukan_bayar(1, 3, None, "transfer", "x")
         self.assertEqual(d.db.bereskan_bayar_gantung(), 1)
         self.assertEqual(d.status(t)[1], "belum")
+
+    async def test_mati_di_tengah_kirim_tagihan(self):
+        d = self.d
+        d.dm(1).tolak = RuntimeError("mati")  # bot mati sebelum DM pertama sampai
+        with self.assertRaises(AssertionError), self.assertLogs("nitip", "ERROR"):
+            await d.sampai_ditagih()
+        t = d.bot.hari_ini()
+        self.assertFalse(d.dm(1).pesan or d.dm(2).pesan)
+        d.dm(1).tolak = galat()  # DM-nya ternyata tertutup
+        d.nyalakan(); await d.detak(); await d.detak()
+        self.assertEqual((len(d.dm(2).pesan), "Total: **Rp15.000**" in d.dm(2).akhir["content"]), (1, True))
+        self.assertIn("<@1>", d.dm(3).akhir["content"])  # pembelinya dikabari sekali
+        n = len(d.dm(3).pesan)
+        await d.klik(2, tombol_di(d.dm(2).akhir)["Bayar tunai"], di_dm=True)
+        self.assertEqual(len(d.dm(3).pesan), n + 1)
+        self.assertEqual(d.status(t)[2], "menunggu")
+
+    async def test_susulan_melewati_yang_sudah_lunas(self):
+        d = self.d
+        d.dm(1).tolak = RuntimeError("mati")
+        with self.assertRaises(AssertionError), self.assertLogs("nitip", "ERROR"):
+            await d.sampai_ditagih()
+        d.dm(1).tolak = None
+        d.db.tandai_lunas(d.bot.hari_ini(), 3, [1])
+        d.nyalakan(); await d.detak()
+        self.assertEqual((len(d.dm(1).pesan), len(d.dm(2).pesan)), (0, 1))
+
+    async def test_jadwal_tidak_ikut_mengirim_tagihan(self):
+        """Jadwal berdetak selagi tagihan dikirim: tiap orang tetap dapat satu DM."""
+        d, asli = self.d, self.d.bot.kirim_dm
+        jadwal_jalan = []
+        async def lambat(uid, **isi):
+            if "Ini tagihannya" in (isi.get("content") or ""):
+                jadwal_jalan.append(asyncio.create_task(tagihan.susulkan_tagihan(d.bot)))
+                await asyncio.sleep(0.01)
+            return await asli(uid, **isi)
+        d.bot.kirim_dm = lambat
+        await d.sampai_ditagih()
+        await asyncio.gather(*jadwal_jalan)
+        self.assertEqual((len(jadwal_jalan), len(d.dm(1).pesan), len(d.dm(2).pesan)), (2, 1, 1))
+
+    async def test_mati_sebelum_daftar_belanja_terkirim(self):
+        d = self.d
+        d.jam(9); await d.detak()
+        await d.nitip(1)
+        for u, menu in ((3, "m:Bakso"), (4, "*")):
+            d.db.catat_nama(u, "X"); d.db.simpan_rekening(u, "BCA", "1", "")
+            await d.klik(u, "ambil:2026-12-23", menu)
+        d.dm(3).tolak = RuntimeError("mati")
+        d.jam(11, 40)
+        with self.assertLogs("nitip", "ERROR"):
+            await d.detak()
+        self.assertFalse(d.dm(4).pesan)
+        d.dm(3).tolak = None
+        d.nyalakan(); await d.detak(); await d.detak()
+        self.assertEqual((len(d.rekap.pesan), len(d.dm(3).pesan), len(d.dm(4).pesan)), (1, 1, 1))
+        self.assertIn("Daftar belanja", d.dm(3).akhir["embed"].title)
+        self.assertIn("nggak usah beli", d.dm(4).akhir["content"])
+
+    async def test_ditandai_lunas_lalu_tombol_lama_diklik(self):
+        d = self.d
+        t = await d.sampai_ditagih()
+        await d.klik(1, f"tunai:3:{t}"); await d.klik(2, f"tunai:3:{t}")
+        satu, dua = [tombol_di(p.isi) for p in list(d.dm(3).pesan.values())[-2:]]
+        await d.klik(3, f"lunasi2:{t}", ["1", "2"])
+        n = len(d.dm(1).pesan), len(d.dm(2).pesan)
+        self.assertIn("sudah diterima", (await d.klik(3, satu["Tolak"], di_dm=True)).teks)
+        self.assertIn("sudah diterima", (await d.klik(3, dua["Terima"], di_dm=True)).teks)
+        self.assertEqual((len(d.dm(1).pesan), len(d.dm(2).pesan)), n)  # tidak ada kabar yang salah
+        self.assertEqual(set(d.status(t).values()), {"lunas"})
+
+    async def test_sebagian_ditandai_lunas_lalu_ditolak(self):
+        d = self.d
+        t1 = await d.sampai_ditagih()
+        d.jam(9, hari=24)
+        t2 = await d.sampai_ditagih(harga={1: "7k", 2: "15k", 3: "10k"})
+        d.db.catat_nama(1, "A")
+        await tagihan.ajukan(d.bot, d.orang(1), 3, None, "tunai")
+        tb = tombol_di(d.dm(3).akhir)
+        await d.klik(3, f"lunasi2:{t1}", ["1"])
+        i = await d.klik(3, tb["Tolak"], di_dm=True)
+        self.assertIn("**Rp7.000**", i.teks)
+        self.assertNotIn("Rp20.000", i.teks)
+        self.assertIn("**Rp7.000** ditolak", d.dm(1).akhir["content"])
+        self.assertEqual((d.status(t1)[1], d.status(t2)[1]), ("lunas", "belum"))
+
+    async def test_batalin_terima(self):
+        d = self.d
+        t = await d.sampai_ditagih()
+        await d.kirim_bukti(1)
+        i = await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
+        self.assertEqual(d.status(t)[1], "lunas")
+        d.nyalakan()
+        batal = "batalterima:1"
+        self.assertIn("Cuma yang beli", (await d.klik(1, batal)).teks)
+        self.assertEqual(d.status(t)[1], "lunas")
+        i = await d.klik(3, batal, di_dm=True)
+        self.assertIn("Udah dibatalin", i.teks)
+        self.assertEqual(d.status(t)[1], "menunggu")
+        self.assertIn("nggak perlu kirim bukti lagi", d.dm(1).akhir["content"])
+        n = len(d.dm(1).pesan)
+        self.assertIn("tidak bisa dibatalkan", (await d.klik(3, batal, di_dm=True)).teks)  # klik dobel
+        self.assertEqual(len(d.dm(1).pesan), n)
+        await d.klik(3, "tolak:1", di_dm=True)
+        self.assertEqual(d.status(t)[1], "belum")
+        self.assertIn("tidak bisa dibatalkan", (await d.klik(3, batal, di_dm=True)).teks)
+        await d.kirim_bukti(1)
+        await d.klik(3, "terima:2", di_dm=True)
+        self.assertEqual(d.status(t)[1], "lunas")
+
+    async def test_tombol_batalin_muncul_setelah_terima(self):
+        d = self.d
+        t = await d.sampai_ditagih()
+        await d.klik(1, f"tunai:3:{t}")
+        i = await d.klik(3, tombol_di(d.dm(3).akhir)["Terima"], di_dm=True)
+        i = await d.klik(3, tombol_di(i.jawaban[-1])["Salah klik, batalin"], di_dm=True)
+        self.assertEqual(set(tombol_di(i.jawaban[-1])), {"Terima", "Tolak"})
+        await d.klik(3, tombol_di(i.jawaban[-1])["Terima"], di_dm=True)
+        self.assertEqual(d.status(t)[1], "lunas")
+
+    async def test_batalin_terima_tidak_menyentuh_yang_ditandai_manual(self):
+        d = self.d
+        t1 = await d.sampai_ditagih()
+        d.jam(9, hari=24)
+        t2 = await d.sampai_ditagih(harga={1: "7k", 2: "15k", 3: "10k"})
+        await tagihan.ajukan(d.bot, d.orang(1), 3, None, "tunai")
+        await d.klik(3, f"lunasi2:{t1}", ["1"])
+        await d.klik(3, "terima:1", di_dm=True)
+        i = await d.klik(3, "batalterima:1", di_dm=True)
+        self.assertIn("**Rp7.000**", i.teks)
+        self.assertEqual((d.status(t1)[1], d.status(t2)[1]), ("lunas", "menunggu"))
+
+    async def test_batalin_tandai_lunas(self):
+        d = self.d
+        t = await d.sampai_ditagih()
+        kartu = lambda: tombol_di(d.db.pembeli(t, 3) and d.rekap.akhir)
+        self.assertNotIn("Batalin lunas", kartu())
+        await d.klik(1, f"tunai:3:{t}")  # buktinya belum diputuskan
+        await d.klik(3, f"lunasi2:{t}", ["1", "2"])
+        self.assertIn("Batalin lunas", kartu())
+        self.assertIn("Cuma yang beli", (await d.klik(1, f"batallunas:{t}:3")).teks)
+        await d.klik(1, f"batallunas2:{t}", ["1", "2"])
+        self.assertEqual(set(d.status(t).values()), {"lunas"})
+        i = await d.klik(3, kartu()["Batalin lunas"])
+        self.assertEqual([o.value for o in i.jawaban[-1]["view"].children[0].options], ["1", "2"])  # pesanan pembeli tidak ikut
+        await d.klik(3, f"batallunas2:{t}", ["1", "2"])
+        self.assertEqual((d.status(t)[1], d.status(t)[2]), ("menunggu", "belum"))
+        self.assertIn("ternyata belum lunas", d.dm(2).akhir["content"])
+        self.assertIn("Tandai lunas", kartu())
+        await d.klik(3, "terima:1", di_dm=True)
+        self.assertEqual(d.status(t)[1], "lunas")
+        self.assertIn("Batalin yang udah lunas", tombol_di((await d.klik(3, f"lunasi:{t}:3")).jawaban[-1]))
+
+    async def test_batalin_lama_tidak_menyentuh_pembayaran_baru(self):
+        d = self.d
+        t = await d.sampai_ditagih()
+        await d.klik(1, f"tunai:3:{t}"); await d.klik(3, "terima:1", di_dm=True)
+        await d.klik(3, f"batallunas2:{t}", ["1"])
+        self.assertEqual(d.status(t)[1], "belum")
+        await d.klik(1, f"tunai:3:{t}"); await d.klik(3, "terima:2", di_dm=True)
+        self.assertIn("tidak bisa dibatalkan", (await d.klik(3, "batalterima:1", di_dm=True)).teks)
+        self.assertEqual(d.status(t)[1], "lunas")
 
     async def test_dm_pembeli_tertutup(self):
         d = self.d
@@ -1181,6 +1483,130 @@ class TesJadwal(Kasus):
         self.assertEqual({u: len(d.dm(u).pesan) - n[u] for u in n}, {1: 1, 2: 0, 3: 1})
         self.assertIn("Terima", tombol_di(d.dm(3).akhir))
 
+    async def test_pengingat_jumat_libur_dilewati(self):
+        d = self.d
+        await d.sampai_ditagih()
+        n = len(d.dm(1).pesan)
+        d.atur.libur["2026-12-25"] = "Natal"
+        d.jam(16, 0, 25); await d.detak()
+        self.assertEqual(len(d.dm(1).pesan), n)
+        d.jam(16, 0, 1, 1, 2027); await d.detak()
+        self.assertEqual(len(d.dm(1).pesan), n + 1)
+
+    async def test_sambung_lagi_paling_lama_semenit(self):
+        jeda, tidur = [], asyncio.sleep
+        async def catat(detik):
+            jeda.append(detik)
+            if len(jeda) == 40:
+                await self.d.bot.close()
+            await tidur(0)
+        self.d.bot.ws = unittest.mock.Mock(close=unittest.mock.AsyncMock())  # sebelumnya sempat tersambung
+        putus = OSError("getaddrinfo failed 100%")
+        with unittest.mock.patch("discord.client.DiscordWebSocket.from_client", side_effect=putus), \
+                unittest.mock.patch("discord.client.asyncio.sleep", catat), self.assertLogs("discord.client", "ERROR") as log:
+            logging.getLogger("discord.client").addFilter(inti.ringkas_putus)
+            self.addCleanup(logging.getLogger("discord.client").removeFilter, inti.ringkas_putus)
+            await self.d.bot.connect()
+        self.assertEqual((len(jeda), max(jeda)), (40, 60))
+        self.assertTrue(all("failed 100%" in b and "\n" not in b for b in log.output), log.output[0])
+
+    async def test_belum_ada_pembeli_menjelang_tutup(self):
+        d, t = self.d, "2026-12-23"
+        d.jam(9); await d.detak()
+        d.jam(11, 25); await d.detak()
+        self.assertEqual(len(d.umum.pesan), 1)  # belum ada yang nitip
+        d.jam(11, 19); await d.nitip(1); await d.nitip(2); await d.detak()
+        self.assertEqual(len(d.umum.pesan), 1)  # belum waktunya
+        d.jam(11, 20)
+        d.umum.tolak = galat()
+        with self.assertLogs("nitip", "ERROR"):
+            await d.detak()
+        d.umum.tolak = None
+        d.jam(11, 25); await d.detak(); d.nyalakan(); await d.detak()
+        self.assertEqual(len(d.umum.pesan), 2)
+        self.assertIn("15 menit lagi tutup, tapi **2 titipan** belum ada yang beli: Bakso ×2", d.umum.akhir["content"])
+        self.assertEqual(tombol_di(d.umum.akhir), {"Aku yang beli": f"t:beli:{t}"})
+        self.assertTrue(d.umum.akhir["content"].startswith("<@1> <@2>\n"))
+        self.assertEqual([o.id for o in d.umum.akhir["allowed_mentions"].users], [1, 2])
+
+    async def test_peringatan_hanya_memanggil_yang_belum_ada_pembelinya(self):
+        d, t = self.d, "2026-12-23"
+        d.jam(9); await d.detak(); await d.nitip(1); await d.nitip(2, "Warteg")
+        d.db.catat_nama(3, "C"); d.db.simpan_rekening(3, "BCA", "1", "")
+        await d.klik(3, f"ambil:{t}", "m:Bakso")
+        d.jam(11, 20); await d.detak()
+        self.assertIn("<@2>", d.umum.akhir["content"]); self.assertNotIn("<@1>", d.umum.akhir["content"])
+        self.assertEqual([o.id for o in d.umum.akhir["allowed_mentions"].users], [2])
+
+    async def test_peringatan_orang_banyak_tetap_muat(self):
+        d = self.d
+        d.jam(9); await d.detak()
+        for u in range(10**18, 10**18 + 90):
+            d.db.simpan_pesanan("2026-12-23", u, {"menu": "Bakso", "detail": "1"}, "x")
+        d.jam(11, 20); await d.detak()
+        self.assertIn("**90 titipan**", d.umum.akhir["content"])
+
+    async def test_sudah_ada_pembeli_tidak_diperingatkan(self):
+        d, t = self.d, "2026-12-23"
+        d.jam(9); await d.detak(); await d.nitip(1)
+        d.db.catat_nama(3, "C"); d.db.simpan_rekening(3, "BCA", "1", "")
+        await d.klik(3, f"ambil:{t}", "*")
+        d.jam(11, 30); await d.detak()
+        self.assertEqual(len(d.umum.pesan), 1)
+
+    async def test_pengingat_isi_harga(self):
+        d, t = self.d, "2026-12-23"
+        d.jam(9); await d.detak()
+        await d.nitip(1); await d.nitip(3); await d.nitip(4, "Warteg")
+        for u, menu in ((3, "m:Bakso"), (4, "m:Warteg")):  # orang 4 cuma beli punyanya sendiri
+            d.db.catat_nama(u, "X"); d.db.simpan_rekening(u, "BCA", "1", "")
+            await d.klik(u, f"ambil:{t}", menu)
+        d.jam(11, 40); await d.detak()
+        n = len(d.dm(3).pesan), len(d.dm(4).pesan)
+        d.jam(12, 59); await d.detak()
+        self.assertEqual(len(d.dm(3).pesan), n[0])
+        d.jam(13); await d.detak(); d.nyalakan(); await d.detak()
+        self.assertEqual((len(d.dm(3).pesan), len(d.dm(4).pesan)), (n[0] + 1, n[1]))
+        self.assertIn("**1 orang** yang nunggu", d.dm(3).akhir["content"])
+        d.jam(15); await d.detak(); d.jam(17); await d.detak()
+        self.assertEqual(len(d.dm(3).pesan), n[0] + 2)
+        self.assertIn("masih belum", d.dm(3).akhir["content"])
+        self.assertTrue((await d.klik(3, tombol_di(d.dm(3).akhir)["Isi harga"], di_dm=True)).form)
+
+    async def test_pengingat_isi_harga_berhenti_setelah_ditagih(self):
+        d = self.d
+        await d.sampai_ditagih()
+        n = len(d.dm(3).pesan)
+        d.jam(13); await d.detak(); d.jam(15); await d.detak()
+        self.assertEqual(len(d.dm(3).pesan), n)
+
+    async def test_pc_baru_nyala_sore_cukup_satu_pengingat(self):
+        d, t = self.d, "2026-12-23"
+        d.jam(9); await d.detak(); await d.nitip(1)
+        d.db.catat_nama(3, "C"); d.db.simpan_rekening(3, "BCA", "1", "")
+        await d.klik(3, f"ambil:{t}", "*")
+        d.jam(11, 40); await d.detak()
+        n = len(d.dm(3).pesan)
+        d.jam(15, 30); await d.detak(); await d.detak()
+        self.assertEqual(len(d.dm(3).pesan), n + 1)
+
+    def test_kode_keluar_untuk_nyala_ulang(self):
+        for salah, kode in ((None, 0), (SystemExit("token salah"), 2), (SystemExit(inti.CRASH), inti.CRASH)):
+            with unittest.mock.patch("bot.main", side_effect=salah), contextlib.redirect_stderr(io.StringIO()) as layar:
+                self.assertEqual(inti.utama(), kode)
+            self.assertEqual("token salah" in layar.getvalue(), kode == 2)
+
+    async def test_crash_dicatat_di_log(self):
+        def jatuh(jalan):
+            jalan.close()
+            raise RuntimeError("tiba-tiba")
+        with unittest.mock.patch.multiple("bot", load_dotenv=unittest.mock.DEFAULT, pasang_log=unittest.mock.DEFAULT, PORT_KUNCI=0), \
+                unittest.mock.patch("bot.Pengaturan.dari_env", return_value=self.d.atur), \
+                unittest.mock.patch("bot.asyncio.run", jatuh), self.assertLogs("nitip", "CRITICAL") as log:
+            self.d.atur.token = "x"
+            self.assertEqual(await asyncio.to_thread(inti.utama), inti.CRASH)
+        self.assertIn("tiba-tiba", log.output[0])
+
     async def test_ingatkan_sekali_sehari(self):
         d = self.d
         await d.sampai_ditagih()
@@ -1287,12 +1713,172 @@ PRAGMA user_version=2;""")
         self.assertIn("2026-12-25", baca_libur(FOLDER / "libur.txt"))
 
 
+class TesPorsi(Kasus):
+    T = "2026-12-23"
+
+    def isi_db(self, uid):
+        return {x["nama"]: x["qty"] for p in self.d.db.pesanan_orang(self.T, uid) for x in p["item"]}
+
+    async def test_atur_jumlah_setelah_nitip(self):
+        d = self.d
+        await d.detak()
+        i = await d.nitip(1, "Warteg", "Nasi putih, Ayam goreng, tanpa kuah")
+        f = (await d.klik(1, tombol_di(i.jawaban[-1])["Atur jumlah"])).form
+        self.assertEqual([x.text for x in f.children], ["Nasi putih", "Ayam goreng"])
+        i = await d.isi(1, f, "1", "3")
+        self.assertIn("3x Ayam goreng", i.teks); self.assertIn("±Rp41.000", i.teks); self.assertIn("tanpa kuah", i.teks)
+        self.assertEqual(self.isi_db(1), {"Nasi putih": 1, "Ayam goreng": 3})
+        self.assertIn("3x Ayam goreng", teks_kartu(d.umum.akhir))
+        # Jumlah lama terisi, dan tidak hilang waktu menunya diubah.
+        f = (await d.klik(1, tombol_di((await d.klik(1, f"nitip:{self.T}")).jawaban[-1])["Atur jumlah"])).form
+        self.assertEqual([o.value for k in kolom_form(f) for o in k.options if o.default], ["1", "3"])
+        await d.nitip(1, "Warteg", "Ayam goreng")
+        self.assertEqual(self.isi_db(1), {"Ayam goreng": 3})
+        await d.isi(1, f, "2", "5")  # popup lama: nasinya sudah tidak dipesan
+        self.assertEqual(self.isi_db(1), {"Ayam goreng": 5})
+
+    async def test_pesanan_panjang_dan_yang_diketik(self):
+        d = self.d
+        await d.detak()
+        nama = [n for isi in d.atur.katalog["Warteg"].values() for n, _ in isi][:12]
+        d.db.catat_nama(1, "A")
+        d.db.simpan_pesanan(self.T, 1, {"menu": "Warteg", "item": [{"nama": n, "qty": 1, "harga": 1000} for n in nama]}, "x")
+        tb = tombol_di((await d.klik(1, f"nitip:{self.T}")).jawaban[-1])
+        self.assertEqual([x for x in tb if "jumlah" in x], ["Atur jumlah (1-5)", "Atur jumlah (6-10)", "Atur jumlah (11-12)"])
+        await d.isi(1, (await d.klik(1, tb["Atur jumlah (11-12)"])).form, "2", "20")
+        self.assertEqual(list(self.isi_db(1).values()), [1] * 10 + [2, 20])
+        self.assertNotIn("Atur jumlah", tombol_di((await d.nitip(2, "Bakso", "1 porsi")).jawaban[-1]))
+
+    async def test_setelah_tutup_atau_dibatalkan(self):
+        d = self.d
+        await d.detak()
+        await d.nitip(1, "Warteg", "Ayam goreng"); await d.nitip(2, "Warteg", "Ayam goreng")
+        f = (await d.klik(1, f"porsi:{self.T}:0")).form
+        await d.klik(2, f"batal:{self.T}")
+        self.assertIn("Mau makan apa", (await d.klik(2, f"porsi:{self.T}:0")).teks)
+        d.jam(11, 40); await d.detak()
+        self.assertIn("tutup", (await d.isi(1, f, "4")).teks); self.assertIn("tutup", (await d.klik(1, f"porsi:{self.T}:0")).teks)
+        self.assertEqual(self.isi_db(1), {"Ayam goreng": 1})
+
+
+class TesUbahMenu(Kasus):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.folder = self.d.atur.folder_menu
+        shutil.copytree(CONTOH, self.folder)
+        self.d.admin.add(9)
+
+    async def buka(self, tempat):
+        await self.d.klik(9, "menu", tempat)
+        return (await self.d.klik(9, f"menuubah:{tempat}")).form
+
+    def cadangan(self):
+        return list((self.d.atur.folder_data / "cadangan").glob("menu-*"))
+
+    async def test_ubah_harga_langsung_kepakai(self):
+        d = self.d
+        await d.detak()
+        i = Interaksi(d, 9)
+        await d.bot.tree.get_command("menu").callback(i)
+        self.assertEqual(len(i.jawaban[-1]["view"].children[0].options), len(d.atur.menu))
+        lama = d.atur.katalog["Warteg"]
+        f = await self.buka("Warteg")
+        self.assertEqual(menu.baca_teks(f.isi.default), (lama, []))
+        teks = f.isi.default.replace("Nasi putih = 5000", "Nasi putih = 6k").replace("Lontong = 4000", "Ketupat = 4.500")
+        i = await d.isi(9, f, teks)
+        for x in ("Nasi putih Rp5.000 → **Rp6.000**", "➕ Ketupat Rp4.500", "🗑️ Lontong"):
+            self.assertIn(x, i.teks)
+        self.assertEqual(baca_katalog(self.folder / "katalog.json"), d.atur.katalog)
+        self.assertIn("_catatan", json.loads((self.folder / "katalog.json").read_text(encoding="utf-8")))
+        self.assertEqual(baca_katalog(self.cadangan()[0] / "katalog.json")["Warteg"], lama)
+        await d.nitip(1, "Warteg", "Nasi putih")
+        self.assertEqual(d.db.pesanan("2026-12-23", 1)["item"][0]["harga"], 6000)
+        self.assertIn("Nggak ada yang berubah", (await d.isi(9, await self.buka("Warteg"), teks_sama := (await self.buka("Warteg")).isi.default)).teks)
+        self.assertTrue(teks_sama); self.assertEqual(len(self.cadangan()), 1)
+
+    async def test_salah_tulis_tidak_disimpan_dan_bisa_dilanjut(self):
+        d, sebelum = self.d, (self.folder / "katalog.json").read_bytes()
+        salah = "Nasi = 5k\nnasi = 6k\nAyam 10000\nTelur = lima\n = 3000\n" + "x" * 81 + " = 1k"
+        i = await d.isi(9, await self.buka("Warteg"), salah)
+        for x in ("dobel", "belum ada tanda =", "tidak terbaca", "namanya kosong", "lebih dari 80"):
+            self.assertIn(x, i.teks)
+        f = (await d.klik(9, tombol_di(i.jawaban[-1])["Lanjut edit"])).form
+        self.assertEqual(f.isi.default, salah)
+        self.assertEqual((self.folder / "katalog.json").read_bytes(), sebelum)
+        self.assertIn("maksimal 75", (await d.isi(9, f, "\n".join(f"m{n} = 1k" for n in range(76)))).teks)
+        self.assertNotIn("m1 =", (await self.buka("Warteg")).isi.default)  # dibuka dari awal: tulisan lama dibuang
+        self.assertFalse(self.cadangan())
+
+    async def test_tambah_lalu_hapus_tempat(self):
+        d, awal = self.d, (self.folder / "menu.txt").read_text(encoding="utf-8")
+        f = (await d.klik(9, "menubaru")).form
+        for nama in ("warteg", "Lain-lain", "_x", "# x", "*"):
+            self.assertIn("Belum kusimpan", (await d.isi(9, f, nama, [], "A = 1k")).teks, nama)
+        await d.isi(9, f, "Seblak Teh Ani", "🍜", "[Seblak]\nOri = 12k\nCeker = 15k")
+        self.assertEqual(d.atur.menu[-1], ("🍜", "Seblak Teh Ani"))
+        self.assertEqual((self.folder / "menu.txt").read_text(encoding="utf-8").rstrip(), awal.rstrip() + "\n🍜 Seblak Teh Ani")
+        await d.detak()
+        await d.nitip(1, "Seblak Teh Ani", "Ceker")
+        self.assertIn("masih ada yang nitip", (await d.klik(9, "menuhapus:Seblak Teh Ani")).teks)
+        self.assertIn("masih ada yang nitip", (await d.klik(9, "menuhapus2:Seblak Teh Ani")).teks)
+        d.jam(11, 40); await d.detak()
+        self.assertIn("Hapus **Seblak", (await d.klik(9, "menuhapus:Seblak Teh Ani")).teks)
+        await d.klik(9, "menuhapus2:Seblak Teh Ani")
+        self.assertNotIn("Seblak Teh Ani", [n for _, n in d.atur.menu]); self.assertNotIn("Seblak Teh Ani", d.atur.katalog)
+        self.assertEqual((self.folder / "menu.txt").read_text(encoding="utf-8").rstrip(), awal.rstrip())
+        self.assertIn("udah nggak ada", (await d.klik(9, "menuubah:Seblak Teh Ani")).teks)
+        self.assertTrue(d.db.pesanan("2026-12-23", 1))
+
+    async def test_hapus_tidak_kena_nama_mirip(self):
+        (self.folder / "menu.txt").write_text("Bakso Rudal\n🥣 Rudal\n🍜 Mie\n", encoding="utf-8")
+        self.d.atur.menu = baca_menu(self.folder / "menu.txt")
+        await self.d.klik(9, "menuhapus2:Rudal")
+        self.assertEqual([n for _, n in self.d.atur.menu], ["Bakso Rudal", "Mie"])
+
+    async def test_khusus_admin_dan_batas(self):
+        d = self.d
+        f = await self.buka("Warteg")
+        for aksi in ("menuawal", "menubaru", "menuubah:Warteg", "menuhapus:Warteg", "menuhapus2:Warteg"):
+            self.assertIn("khusus admin", (await d.klik(1, aksi)).teks)
+        self.assertIn("khusus admin", (await d.klik(1, "menu", "Warteg")).teks)
+        self.assertIn("khusus admin", (await d.isi(1, f, "A = 1k")).teks)
+        f2 = await self.buka("Warteg")
+        await d.isi(9, f, "A = 1k")
+        self.assertIn("diubah orang lain", (await d.isi(9, f2, "B = 1k")).teks)
+        for n in range(22 - len(d.atur.menu)):
+            menu.simpan(d.bot, f"Tempat {n}", {}, "🍜")
+        self.assertNotIn("Tambah tempat", tombol_di((await d.klik(9, "menuawal")).jawaban[-1]))
+        self.assertIn("itu batasnya", (await d.isi(9, menu.FormMenu(d.bot, None), "Satu lagi", [], "")).teks)
+
+    async def test_berkas_rusak_bot_tetap_jalan(self):
+        d, f = self.d, await self.buka("Warteg")
+        (self.folder / "katalog.json").write_text("{rusak", encoding="utf-8")
+        lama = d.atur.katalog
+        with self.assertLogs("nitip", "ERROR"):
+            self.assertIn("Belum bisa disimpan", (await d.isi(9, f, "A = 1k")).teks)
+        self.assertIs(d.atur.katalog, lama)
+        self.assertEqual((self.folder / "katalog.json").read_text(encoding="utf-8"), "{rusak")
+
+    async def test_menu_asli_bisa_dibuka_dan_disimpan(self):
+        for berkas in ("menu.txt", "katalog.json", "pilihan.json"):
+            shutil.copy(FOLDER / berkas, self.folder)
+        a = self.d.atur
+        a.menu, a.katalog = baca_menu(self.folder / "menu.txt"), baca_katalog(self.folder / "katalog.json")
+        semula, pilihan = json.loads(json.dumps(a.katalog)), baca_pilihan(self.folder / "pilihan.json")
+        for _, n in a.menu:
+            f = await self.buka(n)
+            self.assertEqual(menu.baca_teks(f.isi.default or ""), (a.katalog.get(n, {}), []), n)
+            await self.d.isi(9, f, f.isi.default + "\nTes = 1k")
+            await self.d.isi(9, await self.buka(n), f.isi.default)
+        self.assertEqual((a.katalog, a.pilihan), (semula, pilihan))
+
+
 class TesPerintah(Kasus):
     async def test_semua_perintah_valid(self):
         perintah = {c.name: c.to_dict(self.d.bot.tree) for c in self.d.bot.tree.get_commands()}
-        self.assertEqual(set(perintah), {"nitip-buka", "nitip-tutup", "rekap", "bayar", "utang", "rekening", "qris", "ingatkan", "libur"})
+        self.assertEqual(set(perintah), {"nitip-buka", "nitip-tutup", "rekap", "bayar", "utang", "rekening", "qris", "ingatkan", "libur", "menu", "giliran"})
         self.assertTrue(all(len(c["description"]) <= 100 for c in perintah.values()))
-        for nama in ("nitip-buka", "nitip-tutup", "libur"):
+        for nama in ("nitip-buka", "nitip-tutup", "libur", "menu"):
             self.assertTrue(perintah[nama]["default_member_permissions"], nama)
 
     async def jalankan(self, uid, nama, **isi):
@@ -1500,6 +2086,23 @@ class TesWeb(Kasus):
         self.assertIn("2x Rendang · ±Rp30.000", teks_kartu(self.d.umum.akhir))
         self.assertTrue((await self.pesan(None))[1]["ok"])
         self.assertIsNone(self.d.db.pesanan("2026-12-23", 1))
+
+    async def test_kayak_kemarin(self):
+        db, t = self.d.db, "2026-12-23"
+        self.assertIsNone((await self.ambil(1))["lalu"])
+        self.assertFalse((await self.pesan({"ulang": True}))[1]["ok"])
+        db.catat_nama(1, "A"); db.catat_nama(2, "Citra"); db.buka_hari("2026-12-22", False)
+        db.simpan_pesanan("2026-12-22", 1, {"menu": "Warteg", "item": [{"nama": "Rendang", "qty": 2, "harga": 1}]}, "x")
+        db.ambil_menu("2026-12-22", 2, ["*"]); db.tutup_hari("2026-12-22"); db.tandai_rekap("2026-12-22")
+        s = await self.ambil(1)
+        self.assertEqual(s["lalu"], {"kapan": "kemarin", "isi": "Warteg: 2x Rendang", "harga": 30000})
+        self.assertEqual(s["giliran"], [{"nama": "A", "beli": 0, "nitip": 1, "me": True}, {"nama": "Citra", "beli": 1, "nitip": 0, "me": False}])
+        j = (await self.pesan({"ulang": True}))[1]
+        self.assertEqual((j["ok"], j["state"]["lalu"], j["state"]["order"]["items"]), (True, None, [{"nama": "Rendang", "qty": 2, "harga": 15000}]))
+        self.assertFalse((await self.pesan({"ulang": True}))[1]["ok"])
+        self.assertEqual(len(db.pesanan_hari(t)), 1)
+        db.hapus_pesanan(t, 1); db.tutup_hari(t)
+        self.assertIn("ditutup", (await self.pesan({"ulang": True}))[1]["msg"])
 
     async def test_isi_ngawur_ditolak(self):
         for o in ([], "x", {"menu": "Tidak ada"}, {"menu": "Lain-lain"}, {"menu": "Warteg", "items": []}, {"menu": ["a"]},

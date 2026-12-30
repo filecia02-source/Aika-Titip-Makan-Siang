@@ -11,6 +11,7 @@
 | Jam | Yang terjadi |
 |---|---|
 | 09:00 | Titipan dibuka |
+| 11:20 | Kalau ada titipan yang belum ada pembelinya, Aika men-tag orangnya di channel |
 | 11:40 | Titipan ditutup, pembeli dapat daftar belanja |
 | Setelah beli | Pembeli isi harga asli, Aika mengirim tagihan |
 | Setelah bayar | Pembeli klik **Terima**, tagihan lunas |
@@ -35,19 +36,29 @@ Selalu ada di channel titipan, jadi tagihan dan rekening bisa dibuka kapan saja.
 
 Klik **Nitip / Ubah** dan pilih tempatnya. Popup berisi menu dan harga tempat itu langsung terbuka. Yang diketik cuma catatan, dan itu boleh kosong. Tombol **Pesen** di pesan harian langsung membuka menu tempatnya.
 
-Kalau sudah ada yang beli, yang muncul cuma menu tempat pilihan mereka, jadi pembeli nggak perlu mampir ke tempat lain. Pembelinya ke dua tempat? Boleh pesan dari dua-duanya. Kalau menunya kebanyakan untuk satu popup, tempatnya dipilih satu-satu. Yang terlanjur nitip di tempat lain dikabari lewat DM.
+Kalau sudah ada yang beli, yang muncul cuma menu tempat pilihan mereka, jadi pembeli nggak perlu mampir ke tempat lain. Pembelinya ke dua tempat? Boleh pesan dari dua-duanya. Kalau catatannya beda, tulis nama tempatnya: `Bunkan: pedas; Nescafe: tanpa es`. Kalau menunya kebanyakan untuk satu popup, tempatnya dipilih satu-satu. Yang terlanjur nitip di tempat lain dikabari lewat DM.
 
-Untuk mengubah atau membatalkan, klik **Nitip / Ubah** lagi. Kalau mau lebih dari satu porsi, atur jumlahnya di halaman web.
+Untuk mengubah atau membatalkan, klik **Nitip / Ubah** lagi. Tombol **Atur jumlah** muncul setelah pesananmu dicatat, maksimal 20 porsi per menu.
 
 <img src="docs/gambar/fitur-nitip.png" width="934" alt="Nitip">
 
 <img src="docs/gambar/fitur-nitip-pembeli.png" width="934" alt="Nitip setelah ada yang beli">
+
+<img src="docs/gambar/fitur-jumlah-porsi.png" width="934" alt="Atur jumlah porsi">
+
+### Kayak kemarin
+
+Klik **Kayak kemarin** di pesan harian, pesanan terakhirmu langsung dicatat lagi. Harganya ikut yang sekarang. Menu yang sudah nggak ada, atau tempat yang nggak didatangi pembeli hari ini, dilewati dan disebut.
+
+<img src="docs/gambar/fitur-kayak-kemarin.png" width="516" alt="Kayak kemarin">
 
 ### Aku yang beli
 
 Pembeli memilih menu yang mau dibeliin. Yang nitip cuma bisa pesan dari tempat yang dipilih di sini, kecuali ada yang memilih **Semua yang tidak diambil orang lain**. Boleh lebih dari satu pembeli dalam sehari, tagihannya terpisah.
 
 <img src="docs/gambar/fitur-aku-yang-beli.png" width="954" alt="Aku yang beli">
+
+Belum ada yang beli? Aika menyebut siapa yang paling jarang beli di antara yang nitip hari itu. Urutan lengkapnya di [`/giliran`](#giliran).
 
 ### Rekap dan daftar belanja
 
@@ -67,7 +78,7 @@ Batal membelikan seseorang? Lepas titipannya, lalu pembeli lain bisa mengambil.
 
 ### Isi harga
 
-Harga ditulis `29000`, `29.000`, `29k`, atau `gratis`. Tagihan baru dikirim setelah totalnya dicek. Selama belum dibayar, harga masih bisa diubah.
+Harga ditulis `29000`, `29.000`, `29k`, atau `gratis`. Tagihan baru dikirim setelah totalnya dicek. Selama belum dibayar, harga masih bisa diubah. Kalau tagihannya belum dikirim, pembeli diingatkan lewat DM jam 13:00 dan 15:00.
 
 <img src="docs/gambar/fitur-isi-harga.png" width="974" alt="Isi harga">
 
@@ -85,7 +96,7 @@ Tagihan juga masuk DM. Klik **Sudah transfer**, lalu upload screenshotnya.
 
 ### Terima pembayaran
 
-Buktinya dikirim ke pembeli yang bersangkutan. Tagihan lunas setelah pembeli klik **Terima**.
+Buktinya dikirim ke pembeli yang bersangkutan. Tagihan lunas setelah pembeli klik **Terima**. Salah klik? Tekan **Salah klik, batalin** di pesan yang sama, lalu putuskan lagi.
 
 <img src="docs/gambar/fitur-terima.png" width="954" alt="Terima">
 
@@ -103,7 +114,7 @@ Screenshot boleh dikirim ke DM Aika tanpa klik tombol. Aika tanya dulu itu bayar
 
 ### Tandai lunas
 
-Untuk pembeli yang sudah terima uangnya di luar Aika.
+Untuk pembeli yang sudah terima uangnya di luar Aika. Kalau salah pilih orang, klik **Tandai lunas** lagi, lalu **Batalin yang udah lunas**. Kalau kartunya sudah lunas semua, tombolnya **Batalin lunas**.
 
 <img src="docs/gambar/fitur-tandai-lunas.png" width="496" alt="Tandai lunas">
 
@@ -113,7 +124,7 @@ Untuk pembeli yang sudah terima uangnya di luar Aika.
 
 ### Pengingat Jumat
 
-Tiap Jumat jam 16:00, yang belum bayar dapat DM.
+Tiap Jumat jam 16:00, yang belum bayar dapat DM. Kalau Jumatnya libur, dilewati.
 
 <img src="docs/gambar/fitur-pengingat-jumat.png" width="556" alt="Pengingat jumat">
 
@@ -130,9 +141,10 @@ Tiap tanggal 1, isinya bulan sebelumnya.
 | [`/bayar`](#bayar) lihat dan bayar semua tagihan | [`/nitip-buka`](#nitip-buka) buka titipan |
 | [`/utang`](#utang) tagihanmu dan utang orang ke kamu | [`/nitip-tutup`](#nitip-tutup) tutup titipan |
 | [`/rekening`](#rekening) isi rekening | [`/libur`](#libur) atur hari libur |
-| [`/qris`](#qris) pasang QRIS | [`/tes-ulang`](#tes-ulang) hanya di mode tes |
-| [`/rekap`](#rekap) titipan satu hari | |
+| [`/qris`](#qris) pasang QRIS | [`/menu`](#menu) ubah tempat, menu, dan harga |
+| [`/rekap`](#rekap) titipan satu hari | [`/tes-ulang`](#tes-ulang) hanya di mode tes |
 | [`/ingatkan`](#ingatkan) tagih yang belum bayar | |
+| [`/giliran`](#giliran) siapa yang paling jarang beli | |
 
 Admin adalah yang punya izin **Manage Messages**.
 
@@ -172,6 +184,12 @@ DM ke semua yang belum bayar ke kamu. Sekali sehari.
 
 <img src="docs/gambar/perintah-ingatkan.png" width="954" alt="/ingatkan">
 
+### /giliran
+
+Dihitung per hari, dari 30 hari terakhir. Beli makanan sendiri nggak dihitung. Cuma saran, siapa aja boleh beli.
+
+<img src="docs/gambar/perintah-giliran.png" width="556" alt="/giliran">
+
 ### /nitip-buka
 
 Buka titipan di hari libur, atau kirim ulang pesan hari ini.
@@ -189,6 +207,12 @@ Tutup sebelum 11:40. Rekap langsung dikirim.
 Di hari libur Aika tidak membuka titipan. Ketik tanggal yang sama sekali lagi untuk membatalkannya.
 
 <img src="docs/gambar/perintah-libur.png" width="596" alt="/libur">
+
+### /menu
+
+Tambah, ubah, atau hapus tempat, menu, dan harga. Satu baris satu menu, misalnya `Es teh = 5000`. Langsung kepakai tanpa restart, dan yang lama disalin dulu ke `data/cadangan`. Tempat yang masih dipakai hari ini baru bisa dihapus setelah titipan ditutup.
+
+<img src="docs/gambar/perintah-menu.png" width="100%" alt="/menu">
 
 ### /tes-ulang
 
@@ -233,7 +257,7 @@ Butuh Windows dan Python 3.11 ke atas.
 4. Isi channel di `.env`: `NITIP_CHANNEL`, `TITIPAN_CHANNEL` (rekap), dan `TAGIHAN_CHANNEL` (invoice). Boleh nama atau ID.
 5. Klik dua kali `jalankan.bat`.
 
-Aika hidup selama jendelanya terbuka. Kalau Windows Firewall bertanya, pilih **Allow** untuk Private network.
+Aika hidup selama jendelanya terbuka. Kalau crash, dia nyala lagi sendiri dalam 10 detik. Kalau Windows Firewall bertanya, pilih **Allow** untuk Private network.
 
 ### Pindah ke server lain
 
@@ -244,7 +268,7 @@ Aika hidup selama jendelanya terbuka. Kalau Windows Firewall bertanya, pilih **A
 
 ### Yang bisa diubah
 
-Restart Aika setelah mengubah file ini:
+Tempat, menu, dan harga paling gampang diubah lewat [`/menu`](#menu). Kalau mengubah file ini langsung, restart Aika setelahnya:
 
 | File | Isi |
 |---|---|

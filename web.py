@@ -154,6 +154,7 @@ def keadaan(bot, uid: int, tgl: str) -> dict:
     saya = [{**baris(p), "catatan": p["catatan"], "harga": p["harga"], "pembeli": nama_pembeli.get(p["pembeli_id"]),
              "nomor": nomor_invoice(p) if p["ditagih"] and p["pembeli_id"] != uid else None}
             for p in daftar if p["user_id"] == uid]
+    lalu = titipan.pesanan_lalu(bot, tgl, uid) if h.get("buka") and not saya else None
     batas = datetime.combine(datetime.fromisoformat(tgl).date(), a.jam_tutup, a.zona)
     return {
         "nama": (bot.db.orang(uid) or {}).get("nama", "kamu"), "tanggal": tanggal_cantik(tgl),
@@ -164,6 +165,9 @@ def keadaan(bot, uid: int, tgl: str) -> dict:
         # Kalau pembelinya sudah menentukan tempat, hanya tempat itu yang dikirim.
         "menus": [{"emoji": e, "nama": n} for e, n in titipan.semua_tempat(bot) if n in boleh], "batas": batas_tempat,
         "katalog": a.katalog, "pilihan": a.pilihan, "tagihan": tagihan_saya(bot, uid, tgl), "list": [baris(p) for p in daftar],
+        "lalu": {"kapan": lalu["kapan"], "isi": titipan.isi_semua(lalu["semua"]), "harga": sum(map(titipan.perkiraan, lalu["semua"]))}
+        if lalu and lalu["semua"] else None,
+        "giliran": [{"nama": g["nama"], "beli": g["beli"], "nitip": g["nitip"], "me": g["user_id"] == uid} for g in titipan.giliran(bot, tgl)[:15]],
         "orang": titipan.orang_unik(daftar), "orders": saya, "order": saya[0] if saya else None,
     }
 
@@ -248,6 +252,18 @@ def buat_app(bot) -> web.Application:
                 return jawab({"ok": False, "msg": "Data tidak valid."}, 400)
             ok = bot.db.hapus_pesanan(tgl, uid, menu)
             pesan = "Titipan kamu dibatalkan 🗑️" if ok else "Titipan sudah ditutup, atau memang belum ada."
+        elif isinstance(order, dict) and order.get("ulang") is True:
+            lalu = titipan.pesanan_lalu(bot, tgl, uid)
+            ok = False
+            if not bot.db.hari(tgl)["buka"]:
+                pesan = "Yah, titipan sudah ditutup."
+            elif bot.db.pesanan(tgl, uid):
+                pesan = "Kamu udah nitip hari ini."
+            elif not lalu or not lalu["semua"]:
+                pesan = titipan.alasan_ulang(bot, tgl, lalu)
+            else:
+                ok = bot.db.simpan_pesanan(tgl, uid, lalu["semua"], bot.sekarang().isoformat())
+                pesan = f"Kucatat, kayak {lalu['kapan']}." + (f" Yang udah nggak ada: {', '.join(lalu['hilang'])}." if lalu["hilang"] else "")
         else:
             isi, pesan = periksa_pesanan(bot, order)
             if not isi:

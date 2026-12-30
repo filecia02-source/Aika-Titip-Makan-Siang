@@ -220,7 +220,7 @@ class Dunia:
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         lokasi = Path(self.folder.name)
         self.atur = Pengaturan(folder_data=lokasi, web_host="127.0.0.1", **{
-            "libur": {}, "folder_desain": lokasi / "desain", "menu": baca_menu(CONTOH / "menu.txt"),
+            "libur": {}, "folder_desain": lokasi / "desain", "folder_menu": lokasi / "menu", "menu": baca_menu(CONTOH / "menu.txt"),
             "katalog": baca_katalog(CONTOH / "katalog.json"), "pilihan": {}, **atur})
         self.kini = datetime(2026, 12, 23, 9, 0, tzinfo=self.atur.zona)  # Rabu
         self.umum, self.rekap = Saluran(self, 1, "general"), Saluran(self, 2, "titipan-masuk")

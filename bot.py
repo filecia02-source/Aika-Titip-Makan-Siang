@@ -6,6 +6,7 @@ Titik masuk. Cara pakai ada di README.md.
 import asyncio
 import logging
 import socket
+import sys
 import time
 from datetime import date, datetime
 from logging.handlers import RotatingFileHandler
@@ -13,10 +14,12 @@ from logging.handlers import RotatingFileHandler
 import aiohttp
 import discord
 from discord import app_commands
+from discord.backoff import ExponentialBackoff
 from discord.ext import tasks
 from dotenv import load_dotenv
 
 import jadwal
+import menu
 import modetes
 import tagihan
 import titipan
@@ -27,17 +30,38 @@ from titipan import balas
 
 log = logging.getLogger("nitip")
 discord.VoiceClient.warn_nacl = discord.VoiceClient.warn_dave = False  # bot ini tidak memakai voice
+CRASH = 1
+JEDA_SAMBUNG = 60  # detik. Bawaan discord.py bisa menunggu 17 menit walau internetnya sudah nyala lagi
 PORT_KUNCI = 48917  # dipegang selama bot jalan, supaya tidak ada dua bot menyala bersamaan
+
+
+class JedaSambung(ExponentialBackoff):
+    def delay(self):
+        return min(super().delay(), JEDA_SAMBUNG)
+
+
+discord.client.ExponentialBackoff = JedaSambung  # discord.py tidak punya pengaturan untuk ini
+
+
+def ringkas_putus(r: logging.LogRecord) -> bool:
+    """Internet mati semalaman = ratusan percobaan. Cukup satu baris per percobaan, supaya log lain tidak tergusur."""
+    if r.exc_info and str(r.msg).startswith("Attempting a reconnect"):
+        r.msg, r.args, r.exc_info = f"{r.getMessage()} ({r.exc_info[1]!r})", (), None
+    return True
+
 
 # custom_id "t:<aksi>:<isi>" -> fungsi(interaksi, isi)
 AKSI = {
-    "nitip": titipan.aksi_nitip, "tempat": titipan.aksi_tempat, "batal": titipan.aksi_batal, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara,
+    "nitip": titipan.aksi_nitip, "ulang": titipan.aksi_ulang, "tempat": titipan.aksi_tempat, "batal": titipan.aksi_batal, "porsi": titipan.aksi_porsi, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara,
     "ambil": titipan.aksi_ambil, "orang": titipan.aksi_orang, "lepas": titipan.aksi_lepas, "lepas2": titipan.aksi_lepas2,
     "beres": titipan.aksi_beres, "rekening": titipan.aksi_rekening,
     "harga": tagihan.aksi_harga, "kirim": tagihan.aksi_kirim, "utang": tagihan.aksi_utang, "belum": tagihan.aksi_belum,
     "transfer": tagihan.aksi_transfer, "tunai": tagihan.aksi_tunai, "bukti": tagihan.aksi_bukti, "terima": tagihan.aksi_terima, "tolak": tagihan.aksi_tolak,
     "lunasi": tagihan.aksi_lunasi, "lunasi2": tagihan.aksi_lunasi2,
+    "batalterima": tagihan.aksi_batalterima, "batallunas": tagihan.aksi_batallunas, "batallunas2": tagihan.aksi_batallunas2,
     "qrishapus": tagihan.aksi_qrishapus,
+    "menu": menu.aksi_menu, "menuawal": menu.aksi_awal, "menubaru": menu.aksi_baru, "menuubah": menu.aksi_ubah,
+    "menuhapus": menu.aksi_hapus, "menuhapus2": menu.aksi_hapus2,
 }
 
 
@@ -48,6 +72,8 @@ class NitipBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.kunci = asyncio.Lock()        # buka, tutup, dan rekap: satu per satu
         self.kunci_pesan = asyncio.Lock()  # edit pesan harian dan kartu: satu per satu
+        self.kunci_dm = asyncio.Lock()     # DM tagihan dan daftar belanja: satu per satu, supaya tidak dobel
+        self.draf_menu: dict[tuple, tuple[str, str]] = {}  # tulisan di /menu yang gagal disimpan, supaya tidak mengetik ulang
         self.antre_harian: set[str] = set()
         self.kunci_web = web.Kunci(atur.folder_data / ".web_secret")
         self.alamat_web: str | None = None
@@ -237,6 +263,10 @@ def pasang_perintah(tree: app_commands.CommandTree, mode_tes: bool = False):
         for isi in potongan[:5] if len(potongan) > 1 or "lagi_" in titipan.potong(baris, 3000) else []:
             await i.followup.send(embed=discord.Embed(title="Daftar lengkap", description=isi), ephemeral=True)
 
+    @perintah("giliran", "Lihat siapa yang paling jarang beli")
+    async def giliran(i: discord.Interaction):
+        await titipan.aksi_giliran(i)
+
     @perintah("bayar", "Lihat semua tagihanmu yang belum dibayar, lalu bayar dari sini")
     async def bayar(i: discord.Interaction):
         await tagihan.aksi_bayar_semua(i)
@@ -257,6 +287,10 @@ def pasang_perintah(tree: app_commands.CommandTree, mode_tes: bool = False):
     @perintah("ingatkan", "Ingatkan yang belum bayar ke kamu lewat DM (sekali sehari)")
     async def ingatkan(i: discord.Interaction):
         await tagihan.aksi_ingatkan(i)
+
+    @perintah("menu", "(admin) Ubah tempat, menu, dan harga", True)
+    async def ubah_menu(i: discord.Interaction):
+        await menu.perintah(i)
 
     @perintah("libur", "(admin) Lihat, tambah, atau hapus hari libur", True)
     @app_commands.describe(tanggal="Contoh: 2026-12-31. Kosongkan untuk melihat daftar", keterangan="Contoh: Cuti bersama")
@@ -302,6 +336,7 @@ def pasang_log(folder):
     akar = logging.getLogger()
     akar.setLevel(logging.WARNING)
     log.setLevel(logging.INFO)
+    logging.getLogger("discord.client").addFilter(ringkas_putus)
     for h in (logging.StreamHandler(), RotatingFileHandler(folder / "bot.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")):
         h.setFormatter(bentuk)
         akar.addHandler(h)
@@ -333,10 +368,28 @@ def main():
         pass
     except discord.LoginFailure:
         raise SystemExit("Token ditolak Discord. Buat token baru (Bot -> Reset Token), lalu tempel ke .env.") from None
+    except Exception:
+        log.critical("Bot berhenti tidak terduga", exc_info=True)
+        raise SystemExit(CRASH) from None
     finally:
         db.tutup()
         kunci.close()
 
 
+def utama() -> int:
+    """
+    Kode keluar untuk jalankan.bat: 0 = dimatikan, CRASH = nyalakan lagi, 2 = ada yang harus dibetulkan orang dulu
+    (token, isi .env, database rusak, atau bot sudah jalan), jadi percuma dinyalakan ulang.
+    """
+    try:
+        main()
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            print(e.code, file=sys.stderr)
+            return 2
+        return e.code or 0
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(utama())
