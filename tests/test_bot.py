@@ -548,6 +548,223 @@ class TesTempatPembeli(Kasus):
                     self.assertTrue((await d.klik(1, f"tempat:{t}", b)).form)
 
 
+class TesBatasBelanja(Kasus):
+    """Pembeli memasang batas uang. Yang tidak muat tetap tercatat, tapi belum ada yang beli."""
+    T = "2026-12-23"
+    atur = {"menu": [("🍗", "Geprek"), ("🥣", "Bakso")], "katalog": {
+        "Geprek": {"Menu": [("Paket A", 20000), ("Paket B", 50000)]}, "Bakso": {"Menu": [("Urat", 15000)]}}}
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.d.detak()
+        for u in (3, 4):
+            self.d.db.catat_nama(u, f"Orang{u}")
+            self.d.db.simpan_rekening(u, "BCA", str(u) * 5, "")
+
+    async def batas(self, uid, teks):
+        return await self.d.isi(uid, (await self.d.klik(uid, f"batas:{self.T}")).form, teks)
+
+    async def ambil(self, uid, *tempat):
+        return await self.d.klik(uid, f"ambil:{self.T}", [t if t == "*" else f"m:{t}" for t in tempat])
+
+    async def porsi(self, uid, *jumlah):
+        return await self.d.isi(uid, (await self.d.klik(uid, f"porsi:{self.T}:0")).form, *map(str, jumlah))
+
+    def pegang(self, tgl=None):
+        """{orang: pembelinya}"""
+        return {p["user_id"]: p["pembeli_id"] for p in self.d.db.pesanan_hari(tgl or self.T)}
+
+    def dm(self, uid) -> str:
+        return "\n".join(p.isi.get("content") or "" for p in self.d.dm(uid).pesan.values())
+
+    async def test_dipasang_dulu_lalu_penuh(self):
+        d = self.d
+        i = await d.klik(3, f"beli:{self.T}")
+        self.assertIn("belum dipasang", i.teks)
+        self.assertIn("Batas belanja", tombol_di(i.jawaban[-1]))
+        i = await self.batas(3, "50k")
+        self.assertIn("**Rp50.000**", i.teks)
+        self.assertIn("mau beliin yang mana", i.teks)  # lanjut ke pilihan tempat
+        self.assertIn("Kepakai ±Rp0 dari Rp50.000", (await self.ambil(3, "Geprek")).teks)
+        await d.nitip(1, "Geprek", "Paket A"); await d.nitip(2, "Geprek", "Paket A")
+        kartu = teks_kartu(d.umum.akhir)
+        self.assertIn("Kepakai ±Rp40.000 dari Rp50.000, sisa Rp10.000", kartu)
+        self.assertNotIn("belum ada yang beli", kartu)
+        i = await d.nitip(5, "Geprek", "Paket A")  # tinggal 10 ribu
+        self.assertIn("Kucatat", i.teks)
+        self.assertIn("Uang belanja <@3> tinggal Rp10.000, jadi yang ini belum ada yang beli", i.teks)
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: None})
+        kartu = teks_kartu(d.umum.akhir)
+        self.assertIn("<@5> — Paket A · ±Rp20.000 ⚠️ _belum ada yang beli_", kartu)
+        self.assertEqual(kartu.count("_belum ada yang beli_"), 1)
+        self.assertIn("tinggal Rp10.000", titipan.isi_tempat(d.bot, self.T, 5)[0])
+        self.assertFalse(d.dm(5).pesan)  # sudah dijawab langsung, tidak perlu DM
+        await d.klik(1, f"batal:{self.T}")  # ada tempat lagi: otomatis masuk, orangnya dikabari sekali
+        self.assertEqual(self.pegang(), {2: 3, 5: 3})
+        self.assertEqual(self.dm(5).count("Udah ada yang beli~ **Geprek: Paket A** dibeliin <@3>"), 1)
+        await titipan.titipan_berubah(d.bot, self.T)
+        self.assertEqual(len(d.dm(5).pesan), 1)
+
+    async def test_dipasang_belakangan_yang_nitip_duluan_didahulukan(self):
+        d = self.d
+        for u in (1, 2, 5):
+            await d.nitip(u, "Geprek", "Paket A")
+        await self.ambil(3, "Geprek")
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: 3})
+        i = await self.batas(3, "45.000")
+        self.assertIn("**1 titipan nggak muat**", i.teks)
+        self.assertIn("Kepakai ±Rp40.000 dari Rp45.000, sisa Rp5.000", i.teks)
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: None})
+        self.assertIn("Uang belanja <@3> tinggal Rp5.000", self.dm(5))
+        self.assertFalse(self.dm(1) + self.dm(2))
+        i = await self.batas(3, "60k")
+        self.assertNotIn("nggak muat", i.teks)
+        self.assertIn("udah penuh", teks_kartu(d.umum.akhir))  # pas 60 ribu
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: 3})
+        self.assertEqual(self.dm(5).count("Udah ada yang beli"), 1)
+        self.assertIn("tanpa batas", (await self.batas(3, "")).teks)
+        self.assertIsNone(d.db.orang(3)["batas"])
+        self.assertNotIn("💰", teks_kartu(d.umum.akhir))
+
+    async def test_nambah_porsi_kelewat_lalu_dikurangi(self):
+        d = self.d
+        await self.batas(3, "50k"); await self.ambil(3, "Geprek")
+        await d.nitip(1, "Geprek", "Paket A"); await d.nitip(2, "Geprek", "Paket A")
+        self.assertIn("tinggal Rp30.000, jadi yang ini belum", (await self.porsi(2, 2)).teks)
+        self.assertEqual(self.pegang(), {1: 3, 2: None})
+        i = await self.porsi(2, 1)
+        self.assertNotIn("⚠️", i.teks)
+        self.assertEqual(self.pegang(), {1: 3, 2: 3})
+        self.assertFalse(d.dm(2).pesan)
+        await d.nitip(1, "Geprek", "Paket B")  # ganti menu yang lebih mahal
+        self.assertEqual(self.pegang(), {1: None, 2: 3})
+        d.db.atur_batas(None, 3, 10000)  # batas turun tanpa menyentuh hari ini: yang sudah dipegang dan tidak jadi lebih mahal tetap
+        await d.nitip(2, "Geprek", "Paket A, pedas")
+        self.assertEqual(self.pegang()[2], 3)
+
+    async def test_makanan_pembeli_sendiri_selalu_masuk(self):
+        d = self.d
+        await d.nitip(1, "Geprek", "Paket A")
+        await d.nitip(3, "Geprek", "Paket B")
+        await self.batas(3, "60k"); await self.ambil(3, "Geprek")  # punyanya 50 ribu dihitung duluan
+        self.assertEqual(self.pegang(), {1: None, 3: 3})
+        self.assertIn("tinggal Rp10.000", self.dm(1))
+        await self.batas(3, "30k")
+        self.assertEqual(self.pegang(), {1: None, 3: 3})
+        self.assertIn("udah penuh", teks_kartu(d.umum.akhir))
+        self.assertIn("udah penuh", (await d.nitip(2, "Geprek", "Paket A")).teks)
+
+    async def test_kelebihannya_ke_pembeli_lain(self):
+        d = self.d
+        await self.batas(3, "20k"); await self.ambil(3, "Geprek"); await self.ambil(4, "*")
+        await d.nitip(1, "Geprek", "Paket A"); await d.nitip(2, "Geprek", "Paket A"); await d.nitip(5, "Bakso", "Urat")
+        self.assertEqual(self.pegang(), {1: 3, 2: 4, 5: 4})
+        await self.batas(4, "15k")  # dua-duanya terbatas
+        self.assertEqual(self.pegang(), {1: 3, 2: None, 5: 4})
+        await d.klik(3, f"ambil:{self.T}", "batal")
+        self.assertEqual(self.pegang(), {1: None, 2: None, 5: 4})
+        await d.klik(4, f"ambil:{self.T}", "batal")  # tidak ada pembeli sama sekali: bukan soal batas lagi
+        self.assertFalse(d.db.penuh(self.T))
+        self.assertNotIn("_belum ada yang beli_", teks_kartu(d.umum.akhir))
+        await self.ambil(4, "Geprek")  # batasnya masih 15 ribu
+        self.assertEqual(self.pegang(), {1: None, 2: None, 5: None})
+        self.assertEqual([p["user_id"] for p in d.db.penuh(self.T)], [1, 2])
+
+    async def test_harga_belum_ketahuan(self):
+        """Yang diketik bebas tidak ada harganya: diterima selama uangnya masih ada, ditolak kalau sudah habis."""
+        d = self.d
+        await self.batas(3, "20k"); await self.ambil(3, "*")
+        await d.nitip(1, "Lain-lain", "siomay"); await d.nitip(2, "Geprek", "Paket A"); await d.nitip(5, "Lain-lain", "batagor")
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: None})
+
+    async def test_setelah_tutup(self):
+        d = self.d
+        for u in (1, 2, 5):
+            await d.nitip(u, "Geprek", "Paket A")
+        d.jam(11, 40); await d.detak()
+        await self.batas(3, "40k")
+        i = await self.ambil(3, "*")
+        self.assertIn("1 titipan nggak muat", "\n".join(j.get("content") or "" for j in i.jawaban))
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: None})
+        self.assertIn("Dibeliin", "\n".join(titipan.baris_kelompok(d.db.pesanan_hari(self.T), d.db.semua_pembeli(self.T))))
+        i = await d.klik(4, f"orang:{self.T}", "1")  # sudah dipegang orang 3
+        self.assertIn("Keduluan", i.teks)
+        i = await self.batas(3, "30k")  # sudah tutup: yang sudah diambil tidak dilepas diam-diam
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: None})
+        i = await d.klik(3, f"orang:{self.T}", "5")
+        self.assertIn("nggak muat", i.teks)
+        self.assertNotIn("Keduluan", i.teks)
+        await self.batas(3, "60k")
+        await d.klik(3, f"orang:{self.T}", "5")
+        self.assertEqual(self.pegang(), {1: 3, 2: 3, 5: 3})
+        await self.batas(4, "5k")
+        d.db.lepas(self.T, 3, [5])
+        self.assertIn("belum mengambil", (await self.ambil(4, "*")).teks)  # satu pun tidak muat
+        self.assertIsNone(d.db.pembeli(self.T, 4))
+
+    async def test_dipakai_lagi_besoknya_dan_salah_tulis(self):
+        d = self.d
+        for salah in ("seratus", "29", "0"):
+            self.assertIn("belum kebaca", (await self.batas(3, salah)).teks)
+        self.assertIsNone(d.db.orang(3)["batas"])
+        await self.batas(3, "150 ribu")
+        f = (await d.klik(3, f"batas:{self.T}")).form
+        self.assertEqual(f.batas.default, "150.000")
+        d.jam(11, 40); await d.detak()
+        d.jam(9, hari=24); await d.detak()
+        self.assertIn("**Rp150.000**", (await d.klik(3, "beli:2026-12-24")).teks)
+        await d.nitip(1, "Geprek", "Paket A"); d.db.ambil_menu("2026-12-24", 3, ["*"])
+        self.assertEqual(d.db.sisa_batas("2026-12-24", 3), 130000)  # dihitung per hari
+
+    async def test_dilepas_lalu_dibuka_lagi_tidak_ditarik_balik(self):
+        d, db = self.d, self.d.db
+        await self.batas(3, "40k"); await self.ambil(3, "Geprek")
+        for u in (1, 2, 5):
+            await d.nitip(u, "Geprek", "Paket A")
+        d.jam(11, 40); await d.detak()
+        db.buka_hari(self.T, True)
+        db.lepas(self.T, 3, [1])  # sengaja dilepas. Yang menunggu (5) masuk menggantikan
+        self.assertEqual(self.pegang(), {1: None, 2: 3, 5: 3})
+        db.hapus_pesanan(self.T, 2)
+        self.assertEqual(self.pegang(), {1: None, 5: 3})
+
+    def test_acak_batas_tidak_pernah_jebol(self):
+        import random
+        d, db, t = self.d, self.d.db, self.T
+        for benih in range(6):
+            r = random.Random(benih)
+            db.kosongkan_hari(t); db.buka_hari(t, False)
+            for u in range(1, 9):
+                db.catat_nama(u, f"O{u}"); db.atur_batas(None, u, None)
+            for _ in range(150):
+                u, x = r.randint(1, 8), r.random()
+                if x < .5:
+                    m = r.choice(["Geprek", "Bakso", "Soto"])
+                    db.simpan_pesanan(t, u, [{"menu": m, "item": [{"nama": "a", "qty": r.randint(1, 3), "harga": r.choice([8000, 15000, 27000])}]}],
+                                      "x", r.choice([(), ("Geprek", "Bakso", "Soto")]))
+                elif x < .6:
+                    db.hapus_pesanan(t, u)
+                elif x < .7:
+                    db.ubah_jumlah(t, u, {(m, "a"): r.randint(1, 4) for m in ("Geprek", "Bakso", "Soto")})
+                elif x < .82:
+                    db.ambil_menu(t, r.randint(1, 3), r.sample(["Geprek", "Bakso", "Soto", "*"], r.randint(1, 2)))
+                elif x < .87:
+                    db.lepas(t, r.randint(1, 3))
+                else:
+                    db.atur_batas(t, r.randint(1, 3), r.choice([None, 20000, 50000, 90000]))
+                semua, penuh = db.pesanan_hari(t), [p["id"] for p in db.penuh(t)]
+                for b in (1, 2, 3):
+                    batas, punya = db.orang(b)["batas"], [p for p in semua if p["pembeli_id"] == b]
+                    if batas is not None and all(p["user_id"] != b for p in punya):
+                        self.assertLessEqual(sum(map(titipan.nilai, punya)), batas)
+                for p in semua:
+                    calon = db.calon_pembeli(t, p["menu"])
+                    if not p["pembeli_id"]:  # tanpa pembeli hanya kalau memang tidak ada yang mau atau tidak ada yang muat
+                        self.assertEqual(p["id"] in penuh, bool(calon))
+                        self.assertFalse(any(db._muat(p, c) for c in calon))
+                    self.assertEqual(p["harga"], None)
+
+
 class TesKayakKemarin(Kasus):
     T, B, N, M = TesTempatPembeli.T, TesTempatPembeli.B, TesTempatPembeli.N, TesTempatPembeli.M
     asyncSetUp = TesTempatPembeli.asyncSetUp
@@ -1678,6 +1895,7 @@ INSERT INTO pesanan(id,tgl,user_id,menu,waktu,harga,status,pembeli_id,ditagih,dm
   (7,'2026-12-22',1,'Bakso','x',9000,'menunggu',3,1,77),(9,'2026-12-23',1,'Bakso','x',NULL,'belum',NULL,0,NULL);
 INSERT INTO bayar VALUES(4,1,3,'tunai',9000,'menunggu','x',1);
 INSERT INTO bayar_pesanan VALUES(4,7);
+ALTER TABLE orang DROP COLUMN batas;
 PRAGMA user_version=2;""")
             k.close()
             for _ in range(2):
@@ -1695,6 +1913,26 @@ PRAGMA user_version=2;""")
             self.assertEqual(db.putuskan_bayar(4, 3, True), "ok")
             self.assertEqual(db.pesanan("2026-12-22", 1)["status"], "lunas")
             db.tutup()
+            self.assertEqual(len(list((Path(f) / "cadangan").iterdir())), 1)
+
+    def test_data_versi_3_terbawa(self):
+        import database
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as f:
+            p = Path(f) / "a.db"
+            k = sqlite3.connect(p)
+            k.executescript(database.SKEMA + """
+ALTER TABLE orang DROP COLUMN batas;
+INSERT INTO orang VALUES(3,'Citra','BCA','123','Citra');
+INSERT INTO hari(tgl,buka) VALUES('2026-12-23',1);
+INSERT INTO pembeli(tgl,user_id) VALUES('2026-12-23',3);
+INSERT INTO pesanan(tgl,user_id,menu,waktu,pembeli_id) VALUES('2026-12-23',1,'Bakso','x',3);
+PRAGMA user_version=3;""")
+            k.close()
+            for _ in range(2):
+                db = Database(p)
+                self.assertEqual((db.orang(3)["nomor"], db.pembeli("2026-12-23", 3)["batas"]), ("123", None))  # tanpa batas, seperti sebelumnya
+                self.assertEqual(db.pesanan("2026-12-23", 1)["pembeli_id"], 3)
+                db.tutup()
             self.assertEqual(len(list((Path(f) / "cadangan").iterdir())), 1)
 
     def test_transaksi_batal_utuh(self):
@@ -2130,6 +2368,13 @@ class TesWeb(Kasus):
             self.assertEqual((await self.pesan(salah))[0], 400)
         j = (await self.pesan({"menu": "Warteg", "batal": True}))[1]
         self.assertEqual([o["menu"] for o in j["state"]["orders"]], ["Bakso"])
+        db.atur_batas(t, 2, 15000)  # uang belanjanya cuma cukup satu lauk
+        self.assertNotIn("belum ada yang beli", (await self.pesan({"menu": "Warteg", "items": [{"nama": "Rendang", "qty": 1}]}))[1]["msg"])
+        j = (await self.pesan({"menu": "Warteg", "items": [{"nama": "Rendang", "qty": 2}]}))[1]
+        self.assertTrue(j["ok"])
+        self.assertIn("Uang belanja Citra tinggal Rp15.000, jadi yang ini belum ada yang beli.", j["msg"])
+        o = next(o for o in j["state"]["orders"] if o["menu"] == "Warteg")
+        self.assertEqual((o["pembeli"], "belum ada yang beli" in o["text"]), (None, True))
         db.lepas(t, 2)
         await self.pesan({"menu": "Soto", "detail": "1"})  # tidak dibatasi lagi: yang baru menggantikan
         self.assertEqual([p["menu"] for p in db.pesanan_orang(t, 1)], ["Soto"])

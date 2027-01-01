@@ -1,7 +1,8 @@
 """
 Membuat ulang semua gambar di docs/gambar (butuh Windows + Microsoft Edge):
 
-    python docs/buat_gambar.py
+    python docs/buat_gambar.py                        semuanya
+    python docs/buat_gambar.py fitur-batas-belanja    yang ini saja (tidak berlaku untuk banner dan web)
 
 Isi pesannya diambil dari bot yang sebenarnya (lewat Discord tiruan di tests/), lalu digambar mirip Discord.
 Nama, foto (docs/aika.webp), dan daftar menunya asli. Semua orang, rekening, dan QRIS di gambar adalah contoh.
@@ -354,8 +355,30 @@ async def adegan_admin() -> dict[str, str]:
     return g
 
 
+async def adegan_batas() -> dict[str, str]:
+    """Pembeli memasang batas belanja, dan yang nitip terakhir tidak muat."""
+    d = Contoh(channel_nitip="titip-makan", channel_rekap="rekap-titipan", ping_here=False, folder_desain=AKAR / "kosong")
+    d.umum.name, d.rekap.name = CHANNEL[1], CHANNEL[2]
+    try:
+        await d.detak()
+        d.db.catat_nama(3, ORANG[3])
+        d.db.simpan_rekening(3, "BCA", "0000 1234 5678", "Citra Contoh")
+        f = (await d.klik(3, f"batas:{HARI}")).form
+        await d.isi(3, f, "80k")
+        await d.klik(3, f"ambil:{HARI}", ["m:Geprek Bunkan"])
+        for u, lauk in ((1, {"Nasi Geprek Dada": 1, "Es Teh Manis": 1}), (2, {"Nasi Geprek Dada": 1}), (4, {"Nasi Geprek Sayap": 1, "Tempe Goreng": 1}),
+                        (3, {"Nasi Geprek Dada": 1})):
+            d.pesan_web(u, "Geprek Bunkan", lauk)
+        balas = await d.isi(5, (await d.klik(5, f"nitip:{HARI}:Geprek Bunkan")).form, ["Nasi Geprek Dada"], ["Sate Kulit"], "Bawang", "Dipisah", "")
+        return {"fitur-batas-belanja": layar("1. Pembeli isi batasnya", form(f, "80k"), lebar=400)
+                + layar("2. Titipannya dihitung terus", pesan(d.umum.akhir), lebar=620)
+                + layar("3. Yang nggak muat dikasih tahu", pesan(gabung(balas), "09.40", pribadi=True), lebar=400)}
+    finally:
+        d.bubar()
+
+
 async def adegan_discord() -> dict[str, str]:
-    g: dict[str, str] = {**await adegan_bayar(), **await adegan_admin()}
+    g: dict[str, str] = {**await adegan_bayar(), **await adegan_admin(), **await adegan_batas()}
     d = Contoh(channel_nitip="titip-makan", channel_rekap="rekap-titipan", channel_tagihan="invoice", ping_here=False, mode_tes=True,
                folder_desain=AKAR / "desain")
     d.umum.name, d.rekap.name, d.invoice.name = CHANNEL.values()
@@ -577,7 +600,9 @@ async def adegan_web(b: Peramban) -> tuple[list[bytes], bytes, bytes]:
 
 async def main():
     HASIL.mkdir(parents=True, exist_ok=True)
-    adegan = await adegan_discord()
+    adegan, hanya = await adegan_discord(), sys.argv[1:]
+    if salah := [n for n in hanya if n not in adegan]:
+        raise SystemExit(f"Tidak ada gambar {', '.join(salah)}. Pilihannya: {', '.join(sorted(adegan))}")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profil:
         edge = subprocess.Popen([EDGE, "--headless=new", f"--remote-debugging-port={PORT_EDGE}", f"--user-data-dir={profil}",
                                  "--no-first-run", "--hide-scrollbars", "--disable-extensions", "--allow-file-access-from-files", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -595,6 +620,10 @@ async def main():
                     for x in ("Page", "Runtime"):
                         await b.perintah(x + ".enable")
                     await b.perintah("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": "light"}])
+                    if hanya:
+                        for nama in hanya:
+                            await b.gambar(nama, adegan[nama])
+                        return
                     hp, laptop, tagih = await adegan_web(b)
                     await b.perintah("Page.navigate", url="about:blank")
                     await asyncio.sleep(.3)

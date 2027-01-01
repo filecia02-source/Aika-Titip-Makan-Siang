@@ -52,7 +52,7 @@ def ringkas_putus(r: logging.LogRecord) -> bool:
 
 # custom_id "t:<aksi>:<isi>" -> fungsi(interaksi, isi)
 AKSI = {
-    "nitip": titipan.aksi_nitip, "ulang": titipan.aksi_ulang, "tempat": titipan.aksi_tempat, "batal": titipan.aksi_batal, "porsi": titipan.aksi_porsi, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara,
+    "nitip": titipan.aksi_nitip, "ulang": titipan.aksi_ulang, "tempat": titipan.aksi_tempat, "batal": titipan.aksi_batal, "porsi": titipan.aksi_porsi, "beli": titipan.aksi_beli, "cara": titipan.aksi_cara, "batas": titipan.aksi_batas,
     "ambil": titipan.aksi_ambil, "orang": titipan.aksi_orang, "lepas": titipan.aksi_lepas, "lepas2": titipan.aksi_lepas2,
     "beres": titipan.aksi_beres, "rekening": titipan.aksi_rekening,
     "harga": tagihan.aksi_harga, "kirim": tagihan.aksi_kirim, "utang": tagihan.aksi_utang, "belum": tagihan.aksi_belum,

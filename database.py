@@ -6,6 +6,9 @@ Satu hari bisa punya beberapa pembeli. Tiap pesanan dipegang satu pembeli (pesan
 pembeli menagih pesanan yang dia pegang sendiri. Selama titipan masih buka, pembagiannya mengikuti tabel
 `klaim` (pembeli X mengambil menu Y, atau '*' = semua sisanya).
 
+Pembeli boleh punya batas belanja (orang.batas). Titipan yang tidak muat tetap dicatat tanpa pembeli, ditandai `penuh:`,
+dan otomatis masuk begitu ada tempat. Yang nitip duluan didahulukan, dan pesanan si pembeli sendiri selalu muat.
+
 Satu orang boleh nitip dari beberapa tempat sehari: satu baris pesanan per tempat, karena pembelinya bisa beda.
 
 Status pesanan: 'belum' -> 'menunggu' (bukti dikirim, tunggu pembeli) -> 'lunas'
@@ -20,7 +23,7 @@ from pathlib import Path
 
 SKEMA = """
 CREATE TABLE IF NOT EXISTS orang(
-  user_id INTEGER PRIMARY KEY, nama TEXT NOT NULL, bank TEXT, nomor TEXT, pemilik TEXT);
+  user_id INTEGER PRIMARY KEY, nama TEXT NOT NULL, bank TEXT, nomor TEXT, pemilik TEXT, batas INTEGER);
 CREATE TABLE IF NOT EXISTS qris(user_id INTEGER PRIMARY KEY, tipe TEXT NOT NULL, isi BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS hari(
   tgl TEXT PRIMARY KEY, buka INTEGER NOT NULL DEFAULT 1, manual INTEGER NOT NULL DEFAULT 0,
@@ -54,7 +57,7 @@ PESANAN = """SELECT p.*, COALESCE(o.nama, '?') AS nama FROM pesanan p LEFT JOIN 
 # Utang: sudah ditagih, belum lunas, dan bukan pesanan si pembeli sendiri.
 UTANG = PESANAN + "WHERE p.ditagih=1 AND p.status!='lunas' AND p.user_id!=p.pembeli_id "
 SISA = "*"  # klaim untuk semua menu yang tidak diambil pembeli lain
-VERSI = 3
+VERSI = 4
 
 # Versi 1 hanya mengenal satu pembeli per hari, dicatat di tabel hari.
 DARI_VERSI_1 = """
@@ -81,11 +84,19 @@ INSERT INTO pesanan({KOLOM}) SELECT {KOLOM} FROM pesanan_lama;
 DROP TABLE pesanan_lama;
 """
 
+# Versi 3 belum mengenal batas belanja.
+DARI_VERSI_3 = "ALTER TABLE orang ADD COLUMN batas INTEGER;"
+
 
 def _pesanan(baris) -> dict:
     d = dict(baris)
     d["item"] = json.loads(d["item"])
     return d
+
+
+def nilai(p: dict) -> int:
+    """Harga pesanan: yang asli kalau sudah diisi, kalau belum perkiraan dari daftar menu. Yang diketik bebas dihitung 0."""
+    return p["harga"] if p["harga"] is not None else sum(x["qty"] * x["harga"] for x in p["item"])
 
 
 class Database:
@@ -119,7 +130,8 @@ class Database:
         self.kon.execute("PRAGMA foreign_keys=OFF")
         self.kon.execute("PRAGMA legacy_alter_table=ON")
         with self.transaksi() as k:
-            for perintah in ";".join([SKEMA, DARI_VERSI_1 if versi < 2 else "", DARI_VERSI_2 if versi < 3 else ""]).split(";"):
+            for perintah in ";".join([SKEMA, DARI_VERSI_1 if versi < 2 else "", DARI_VERSI_2 if versi < 3 else "",
+                                      DARI_VERSI_3 if versi < 4 else ""]).split(";"):
                 if perintah.strip():
                     k.execute(perintah)
             if k.execute("PRAGMA foreign_key_check").fetchone():
@@ -235,7 +247,7 @@ class Database:
         """Semua pembeli hari itu + menu yang mereka klaim."""
         klaim = self.klaim(tgl)
         return [{**dict(b), "klaim": [m for m, u in klaim.items() if u == b["user_id"]]} for b in self.kon.execute(
-            "SELECT b.*, COALESCE(o.nama,'?') AS nama FROM pembeli b LEFT JOIN orang o USING(user_id) "
+            "SELECT b.*, COALESCE(o.nama,'?') AS nama, o.batas FROM pembeli b LEFT JOIN orang o USING(user_id) "
             "WHERE tgl=? ORDER BY b.rowid", (tgl,))]
 
     def pembeli(self, tgl: str, uid: int) -> dict | None:
@@ -245,24 +257,79 @@ class Database:
         return {b["menu"]: b["user_id"] for b in self.kon.execute(
             "SELECT menu, user_id FROM klaim WHERE tgl=? ORDER BY rowid", (tgl,))}
 
-    @staticmethod
-    def _bagi(klaim: dict[str, int], menu: str) -> int | None:
-        return klaim.get(menu) or klaim.get(SISA)
+    def sisa_batas(self, tgl: str, uid: int) -> int | None:
+        """Sisa uang belanja pembeli ini, bisa minus. None kalau dia tidak memasang batas."""
+        b = self._satu("SELECT batas FROM orang WHERE user_id=?", uid)
+        return b["batas"] - sum(map(nilai, self.pesanan_hari(tgl, uid))) if b and b["batas"] is not None else None
 
-    def _bagi_ulang(self, k, tgl: str, uid: int):
-        """Klaim uid berubah. Titipan yang sudah dipegang orang lain hanya pindah kalau menunya diklaim khusus."""
+    def calon_pembeli(self, tgl: str, menu: str) -> list[int]:
+        """Yang mau beli dari tempat ini: yang memilihnya khusus, lalu yang mengambil semua sisanya."""
         klaim = self.klaim(tgl)
-        for p in k.execute("SELECT id, menu, pembeli_id FROM pesanan WHERE tgl=? AND ditagih=0", (tgl,)).fetchall():
-            tetap = p["pembeli_id"] if p["pembeli_id"] != uid else None
-            baru = klaim.get(p["menu"]) or tetap or klaim.get(SISA)
-            if baru != p["pembeli_id"]:
+        return list(dict.fromkeys(klaim[m] for m in (menu, SISA) if m in klaim))
+
+    def _muat(self, p: dict, uid: int) -> bool:
+        """Pesanan p (yang belum dipegang uid) masih muat di batas uid. Yang harganya belum ketahuan ditolak kalau sudah habis."""
+        sisa = self.sisa_batas(p["tgl"], uid)
+        return sisa is None or p["user_id"] == uid or sisa > 0 and nilai(p) <= sisa
+
+    def _cari_pembeli(self, k, p: dict) -> int | None:
+        """Calon pertama yang masih muat. Kalau ada calon tapi semuanya penuh, pesanannya ditandai menunggu."""
+        calon = self.calon_pembeli(p["tgl"], p["menu"])
+        baru = next((u for u in calon if self._muat(p, u)), None)
+        if calon and not baru:
+            k.execute("INSERT OR IGNORE INTO tanda VALUES(?)", (f"penuh:{p['tgl']}:{p['user_id']}:{p['menu']}",))
+        return baru
+
+    def penuh(self, tgl: str) -> list[dict]:
+        """Titipan tanpa pembeli karena batas belanja pembelinya tidak cukup."""
+        return [p for p in self.pesanan_hari(tgl) if not p["pembeli_id"] and self.ada_tanda(f"penuh:{tgl}:{p['user_id']}:{p['menu']}")]
+
+    def _isi_yang_menunggu(self, k, tgl: str):
+        """Dipanggil setelah ada yang berubah. Selama masih buka, yang tadinya tidak muat dicoba lagi, yang nitip duluan didahulukan."""
+        for jenis, syarat in (("penuh", "AND pembeli_id IS NULL"), ("tunggu", "")):  # tanda yang pesanannya sudah tidak begitu lagi
+            k.execute(f"DELETE FROM tanda WHERE kunci LIKE ? AND kunci NOT IN (SELECT '{jenis}:' || tgl || ':' || user_id || ':' || menu "
+                      f"FROM pesanan WHERE tgl=? {syarat})", (f"{jenis}:{tgl}:%", tgl))
+        if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
+            return
+        for p in self.penuh(tgl):
+            k.execute("DELETE FROM tanda WHERE kunci=?", (f"penuh:{tgl}:{p['user_id']}:{p['menu']}",))
+            if baru := self._cari_pembeli(k, p):
                 k.execute("UPDATE pesanan SET pembeli_id=?, harga=NULL WHERE id=?", (baru, p["id"]))
+
+    def _bagi_ulang(self, k, tgl: str, uid: int, batas_saja: bool = False):
+        """
+        Klaim uid berubah. Titipan yang sudah dipegang orang lain hanya pindah kalau menunya diklaim khusus.
+        batas_saja: cuma batas belanjanya yang berubah, jadi yang dia pegang tetap miliknya selama masih muat.
+        """
+        klaim = self.klaim(tgl)
+        daftar = sorted((p for p in self.pesanan_hari(tgl) if not p["ditagih"]), key=lambda p: (p["user_id"] != uid, p["id"]))
+        k.execute("UPDATE pesanan SET pembeli_id=NULL WHERE tgl=? AND pembeli_id=? AND ditagih=0", (tgl, uid))
+        for p in daftar:
+            lama = p["pembeli_id"]
+            if lama and lama != uid:
+                baru = uid if klaim.get(p["menu"]) == uid and self._muat(p, uid) else lama
+            elif batas_saja and not lama:
+                continue
+            else:
+                baru = uid if batas_saja and self._muat(p, uid) else self._cari_pembeli(k, p)
+                if batas_saja and not baru:  # diambil setelah tutup lalu dibuka lagi: tidak ada klaimnya, tapi tetap menunggu
+                    k.execute("INSERT OR IGNORE INTO tanda VALUES(?)", (f"penuh:{tgl}:{p['user_id']}:{p['menu']}",))
+            k.execute("UPDATE pesanan SET pembeli_id=?, harga=? WHERE id=?", (baru, p["harga"] if baru == lama else None, p["id"]))
+        self._isi_yang_menunggu(k, tgl)
+
+    def atur_batas(self, tgl: str | None, uid: int, batas: int | None):
+        """Batas belanja uid, dipakai terus sampai diganti. Kalau titipannya masih buka, pembagiannya ikut disesuaikan."""
+        with self.transaksi() as k:
+            k.execute("UPDATE orang SET batas=? WHERE user_id=?", (batas, uid))
+            if k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
+                self._bagi_ulang(k, tgl, uid, batas_saja=True)
 
     def ambil_menu(self, tgl: str, uid: int, menu: list[str]) -> list[str]:
         """
         Jadi pembeli untuk menu-menu ini. Return menu yang gagal karena keduluan orang lain.
         Masih buka: pilihan ini menggantikan pilihan lamanya, dan titipan yang masuk belakangan ikut.
         Sudah tutup: hanya mengambil titipan yang belum ada pembelinya, tidak merebut milik orang lain.
+        Yang tidak muat di batas belanjanya dibiarkan tanpa pembeli.
         """
         keduluan = []
         with self.transaksi() as k:
@@ -276,13 +343,23 @@ class Database:
                 if h["buka"]:
                     if not k.execute("INSERT OR IGNORE INTO klaim VALUES(?,?,?)", (tgl, m, uid)).rowcount:
                         keduluan.append(m)
-                elif not k.execute("UPDATE pesanan SET pembeli_id=? WHERE tgl=? AND pembeli_id IS NULL AND (menu=? OR ?)",
-                                   (uid, tgl, m, int(m == SISA))).rowcount:
+                elif not self._ambil_kosong(k, tgl, uid, lambda p: m in (SISA, p["menu"]))[0]:
                     keduluan.append(m)
             if h["buka"]:
                 self._bagi_ulang(k, tgl, uid)
+            self._isi_yang_menunggu(k, tgl)
             self._buang_kosong(k, tgl, uid)
         return keduluan
+
+    def _ambil_kosong(self, k, tgl: str, uid: int, cocok) -> tuple[list[int], list[int]]:
+        """Setelah tutup: ambil yang cocok dan belum ada pembelinya, selama muat. Return (orang yang cocok, orang yang didapat)."""
+        ada = sorted((p for p in self.pesanan_hari(tgl) if not p["pembeli_id"] and cocok(p)), key=lambda p: (p["user_id"] != uid, p["id"]))
+        dapat = []
+        for p in ada:
+            if self._muat(p, uid):
+                k.execute("UPDATE pesanan SET pembeli_id=? WHERE id=?", (uid, p["id"]))
+                dapat.append(p["user_id"])
+        return [p["user_id"] for p in ada], dapat
 
     def ambil_orang(self, tgl: str, uid: int, orang: list[int]) -> list[int]:
         """Setelah tutup: ambil titipan orang-orang tertentu yang belum ada pembelinya. Return yang berhasil."""
@@ -290,10 +367,10 @@ class Database:
             if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=0", (tgl,)).fetchone():
                 return []
             k.execute("INSERT OR IGNORE INTO pembeli(tgl,user_id) VALUES(?,?)", (tgl, uid))
-            dapat = [u for u in orang if k.execute(
-                "UPDATE pesanan SET pembeli_id=? WHERE tgl=? AND user_id=? AND pembeli_id IS NULL", (uid, tgl, u)).rowcount]
+            dapat = self._ambil_kosong(k, tgl, uid, lambda p: p["user_id"] in orang)[1]
+            self._isi_yang_menunggu(k, tgl)
             self._buang_kosong(k, tgl, uid)
-        return dapat
+        return [u for u in orang if u in dapat]
 
     def _buang_kosong(self, k, tgl: str, uid: int):
         """Hapus dari daftar pembeli kalau tidak memegang apa-apa."""
@@ -316,6 +393,7 @@ class Database:
                 k.execute("DELETE FROM klaim WHERE tgl=? AND user_id=?", (tgl, uid))
                 if k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
                     self._bagi_ulang(k, tgl, uid)
+            self._isi_yang_menunggu(k, tgl)
             self._buang_kosong(k, tgl, uid)
         return milik
 
@@ -375,40 +453,51 @@ class Database:
         with self.transaksi() as k:
             if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
                 return False
-            lama = {b["menu"]: b["pembeli_id"] for b in k.execute(
-                "SELECT menu, pembeli_id FROM pesanan WHERE tgl=? AND user_id=?", (tgl, uid))}
+            lama = {p["menu"]: p for p in self.pesanan_orang(tgl, uid)}
             buang = [m for m in lama if m not in sisakan and m not in [x["menu"] for x in semua]]
             for baru in [x["menu"] for x in semua if x["menu"] not in lama][:len(buang)]:  # ganti tempat: urutannya di daftar tetap
                 k.execute("UPDATE pesanan SET menu=? WHERE tgl=? AND user_id=? AND menu=?", (baru, tgl, uid, buang.pop(0)))
             for menu in buang:
                 k.execute("DELETE FROM pesanan WHERE tgl=? AND user_id=? AND menu=?", (tgl, uid, menu))
             for isi in semua:
-                pembeli = lama.get(isi["menu"]) or self._bagi(self.klaim(tgl), isi["menu"])
-                k.execute("""INSERT INTO pesanan(tgl,user_id,menu,item,detail,resto,catatan,waktu,pembeli_id)
-                VALUES(?,?,?,?,?,?,?,?,?)
+                k.execute("""INSERT INTO pesanan(tgl,user_id,menu,item,detail,resto,catatan,waktu)
+                VALUES(?,?,?,?,?,?,?,?)
                 ON CONFLICT(tgl,user_id,menu) DO UPDATE SET item=excluded.item, detail=excluded.detail,
-                resto=excluded.resto, catatan=excluded.catatan, waktu=excluded.waktu, pembeli_id=excluded.pembeli_id,
-                harga=NULL""",
+                resto=excluded.resto, catatan=excluded.catatan, waktu=excluded.waktu, pembeli_id=NULL, harga=NULL""",
                           (tgl, uid, isi["menu"], json.dumps(isi.get("item") or [], ensure_ascii=False),
-                           isi.get("detail", ""), isi.get("resto", ""), isi.get("catatan", ""), waktu, pembeli))
+                           isi.get("detail", ""), isi.get("resto", ""), isi.get("catatan", ""), waktu))
+            for isi in semua:  # setelah semuanya tersimpan, supaya isi lamanya tidak ikut dihitung ke batas belanja
+                self._pasang_pembeli(k, tgl, uid, isi["menu"], lama.get(isi["menu"]))
+            self._isi_yang_menunggu(k, tgl)
         return True
+
+    def _pasang_pembeli(self, k, tgl: str, uid: int, menu: str, lama: dict | None):
+        """Pesanan yang baru disimpan. Tetap di pembeli lamanya kalau tidak jadi lebih mahal, atau masih muat."""
+        p = next(p for p in self.pesanan_orang(tgl, uid) if p["menu"] == menu)
+        pemegang = lama and lama["pembeli_id"]
+        baru = pemegang if pemegang and (nilai(p) <= nilai(lama) or self._muat(p, pemegang)) else self._cari_pembeli(k, p)
+        k.execute("UPDATE pesanan SET pembeli_id=? WHERE id=?", (baru, p["id"]))
 
     def ubah_jumlah(self, tgl: str, uid: int, jumlah: dict[tuple[str, str], int]) -> bool:
         """{(tempat, nama menu): porsi}. Yang sudah tidak dipesan dilewati. False kalau titipan sudah ditutup."""
         with self.transaksi() as k:
             if not k.execute("SELECT 1 FROM hari WHERE tgl=? AND buka=1", (tgl,)).fetchone():
                 return False
-            for p in k.execute("SELECT id, menu, item FROM pesanan WHERE tgl=? AND user_id=?", (tgl, uid)).fetchall():
-                lama = json.loads(p["item"])
-                baru = [{**x, "qty": jumlah.get((p["menu"], x["nama"]), x["qty"])} for x in lama]
-                if baru != lama:
-                    k.execute("UPDATE pesanan SET item=?, harga=NULL WHERE id=?", (json.dumps(baru, ensure_ascii=False), p["id"]))
+            for p in self.pesanan_orang(tgl, uid):
+                baru = [{**x, "qty": jumlah.get((p["menu"], x["nama"]), x["qty"])} for x in p["item"]]
+                if baru != p["item"]:
+                    k.execute("UPDATE pesanan SET item=?, harga=NULL, pembeli_id=NULL WHERE id=?", (json.dumps(baru, ensure_ascii=False), p["id"]))
+                    self._pasang_pembeli(k, tgl, uid, p["menu"], p)
+            self._isi_yang_menunggu(k, tgl)
         return True
 
     def hapus_pesanan(self, tgl: str, uid: int, menu: str | None = None) -> bool:
         """menu=None: semua pesanannya hari itu."""
-        return self._ubah("DELETE FROM pesanan WHERE tgl=?1 AND user_id=?2 AND (?3 IS NULL OR menu=?3) "
-                          "AND EXISTS(SELECT 1 FROM hari WHERE tgl=?1 AND buka=1)", tgl, uid, menu)
+        with self.transaksi() as k:
+            ada = self._ubah("DELETE FROM pesanan WHERE tgl=?1 AND user_id=?2 AND (?3 IS NULL OR menu=?3) "
+                             "AND EXISTS(SELECT 1 FROM hari WHERE tgl=?1 AND buka=1)", tgl, uid, menu)
+            self._isi_yang_menunggu(k, tgl)
+        return ada
 
     def simpan_dm(self, pesanan_id: int, channel_id: int, message_id: int):
         self.kon.execute("UPDATE pesanan SET dm_channel_id=?, dm_message_id=? WHERE id=?",

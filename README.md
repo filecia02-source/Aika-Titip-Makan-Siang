@@ -60,6 +60,17 @@ Pembeli memilih menu yang mau dibeliin. Yang nitip cuma bisa pesan dari tempat y
 
 Belum ada yang beli? Aika menyebut siapa yang paling jarang beli di antara yang nitip hari itu. Urutan lengkapnya di [`/giliran`](#giliran).
 
+### Batas belanja
+
+Takut uangnya kurang? Pembeli klik **Batas belanja** dan isi maksimalnya, misalnya `150k`. Batasnya kepakai terus sampai diganti.
+
+- Yang nitip duluan didahulukan. Makanan pembeli sendiri ikut dihitung.
+- Yang nggak muat tetap tercatat, tapi belum ada yang beli. Orangnya dikabari, dan pembeli lain bisa ambil.
+- Ada yang batal atau batasnya dinaikin? Yang tadi nggak muat otomatis masuk.
+- Hitungannya dari harga di daftar menu. Pesanan yang diketik sendiri belum ada harganya, jadi belum ikut dihitung.
+
+<img src="docs/gambar/fitur-batas-belanja.png" width="1492" alt="Batas belanja">
+
 ### Rekap dan daftar belanja
 
 Jam 11:40 titipan ditutup. Rekap masuk channel.

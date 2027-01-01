@@ -141,11 +141,12 @@ def nomor_invoice(p: dict) -> str:
 def keadaan(bot, uid: int, tgl: str) -> dict:
     a, h = bot.atur, bot.db.hari(tgl) or {}
     daftar, pembeli = bot.db.pesanan_hari(tgl), bot.db.semua_pembeli(tgl)
-    nama_pembeli = {b["user_id"]: b["nama"] for b in pembeli}
+    nama_pembeli, penuh = {b["user_id"]: b["nama"] for b in pembeli}, {p["id"] for p in bot.db.penuh(tgl)}
 
     def baris(p):
         isi, harga = titipan.isi_pesanan(p), titipan.teks_harga(p)
-        siapa = f" · 🛵 {nama_pembeli[p['pembeli_id']]}" if p["pembeli_id"] in nama_pembeli and len(pembeli) > 1 else ""
+        siapa = f" · 🛵 {nama_pembeli[p['pembeli_id']]}" if p["pembeli_id"] in nama_pembeli and len(pembeli) > 1 else (
+            " · ⚠️ belum ada yang beli" if p["id"] in penuh else "")
         return {"nama": p["nama"], "menu": p["menu"], "text": f"{isi} · {harga}{siapa}",
                 "isi": isi + siapa, "harga_teks": harga, "items": p["item"], "detail": p["detail"],
                 "status": p["status"] if p["ditagih"] else None, "me": p["user_id"] == uid}
@@ -278,7 +279,9 @@ def buat_app(bot) -> web.Application:
             ok = bot.db.simpan_pesanan(tgl, uid, isi, bot.sekarang().isoformat(), boleh if batas else ())
             pesan = ("Titipan kamu ditambah ✅" if tambah else "Titipan kamu diubah ✅" if lama else "Sip, titipan kamu dicatat 🙏") if ok else "Yah, titipan sudah ditutup."
         if ok:  # jangan bikin orang menunggu Discord
-            tugas = bot.loop.create_task(titipan.segarkan_harian(bot, tgl))
+            if kurang := [p for p in bot.db.penuh(tgl) if p["user_id"] == uid]:
+                pesan += " " + titipan.alasan_penuh(bot, kurang[0], lambda u: (bot.db.orang(u) or {}).get("nama", "pembelinya"))
+            tugas = bot.loop.create_task(titipan.titipan_berubah(bot, tgl, uid))
             latar.add(tugas)
             tugas.add_done_callback(latar.discard)
         return jawab({"ok": ok, "msg": pesan, "state": keadaan(bot, uid, tgl)})
